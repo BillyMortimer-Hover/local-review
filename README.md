@@ -120,6 +120,19 @@ The two builds are kept apart on purpose: `dev` is whatever is on disk mid-edit,
 swaps the binary in by rename, so a copy already running is left alone and a failed build
 keeps the previous one. Caches live under `~/.cache/local-review-docker`.
 
+`scripts/install.sh [--replace] [bin-dir]` then links the release build onto your PATH
+(`~/.local/bin` by default) as two commands:
+
+```sh
+local-review -root ~/code -port 8080   # the binary itself
+review ~/code/myproject                # local-review -root <path>; flags after the path pass through
+```
+
+Both are symlinks into `build/release` (the wrapper is copied there from
+`scripts/review`), so the next `docker/build.sh release` is live with no reinstall, while
+a `dev` build or a branch checkout never is. `--replace` deletes a real file already sitting
+at either name (a downloaded release, say); without it the script refuses.
+
 ## Usage
 
 ```sh

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# review <path> [local-review flags...] — local-review -root <path>, on the release build.
+#
+#   review ~/code/myproject
+#   review ~/code -port 8080
+#   review                       # the current directory
+#
+# scripts/install.sh copies this next to build/release/local-review and links the copy
+# onto your PATH, so it runs the binary beside it — and checking out a branch that
+# lacks this file can't break the command.
+set -euo pipefail
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+bin="$here/local-review"
+if [[ ! -x "$bin" ]]; then
+  echo "review: no release build at $bin; run docker/build.sh release" >&2
+  exit 1
+fi
+
+# A leading flag means the path was left out, not that a flag is the path.
+root="."
+if [[ $# -gt 0 && "$1" != -* ]]; then
+  root="$1"
+  shift
+fi
+exec "$bin" -root "$root" "$@"
