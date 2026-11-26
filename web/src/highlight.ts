@@ -1,5 +1,6 @@
 import {
   createHighlighterCore,
+  type GrammarState,
   type HighlighterCore,
   type ThemedToken,
   type ThemeRegistrationAny,
@@ -198,23 +199,44 @@ function highlighter(): Promise<HighlighterCore> {
 
 const loaded = new Set<string>();
 
-// Tokens carry the theme's resolved colors — re-tokenize when the theme changes.
+// Lines per Shiki call. One call is synchronous, so this bounds how long tokenizing holds the main
+// thread; between slices the browser gets a turn, so a long file colours in without freezing the page.
+export const SLICE_LINES = 400;
+
+const nextTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+// Tokens carry the theme's resolved colors — re-tokenize when the theme changes. The code goes
+// through in slices of SLICE_LINES, each resuming from the grammar state the last one ended in, so
+// a block comment or string opened in one slice still colours the next exactly as one pass would.
+// `cancelled` is asked between slices: a card that moved on stops paying for the old tokens.
 export async function tokenize(
   code: string,
   lang: string,
-  theme: ThemeId
+  theme: ThemeId,
+  cancelled: () => boolean = () => false
 ): Promise<Token[][] | null> {
   if (!(lang in bundledLanguages)) return null;
+  const lines = code.split("\n");
+  const opts = { lang: lang as any, theme: themeOf(theme).shiki };
+  const out: Token[][] = [];
+  let grammarState: GrammarState | undefined;
   try {
     const hl = await highlighter();
     if (!loaded.has(lang)) {
       await hl.loadLanguage(bundledLanguages[lang as BundledLanguage]);
       loaded.add(lang);
     }
-    return hl.codeToTokens(code, { lang: lang as any, theme: themeOf(theme).shiki }).tokens;
+    for (let i = 0; i < lines.length; i += SLICE_LINES) {
+      if (i > 0) await nextTurn();
+      if (cancelled()) return null;
+      const res = hl.codeToTokens(lines.slice(i, i + SLICE_LINES).join("\n"), { ...opts, grammarState });
+      out.push(...res.tokens);
+      grammarState = res.grammarState;
+    }
   } catch {
     return null;
   }
+  return out;
 }
 
 // Swaps each fenced block in rendered-markdown HTML for Shiki spans; null when nothing was highlighted.

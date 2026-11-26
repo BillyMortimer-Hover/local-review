@@ -232,7 +232,12 @@ src/
   `.row-comment-active`. `wordDiff.test.ts`.
 - Shiki (`highlight.ts`): JS regex engine (oniguruma's wasm failed to load), one Shiki theme per UI
   theme registered up front, grammars lazy per file. Whole file tokenized once; deleted lines
-  per-line; files > 2000 lines skip highlighting. Both tokenize effects list the theme in deps.
+  per-line. **`tokenize` runs in slices of `SLICE_LINES`**, each resuming from the grammar state the
+  last ended in and yielding a turn between them, so a long file colours in without freezing the page
+  and exactly as one pass would (`highlightSlices.test.ts`); the old flat 2000-line cutoff left a big
+  file's new side plain while its deleted lines, tokenized as their own small batch, still coloured.
+  Files over `HIGHLIGHT_MAX_LINES` (50k) render plain. The effects pass `() => cancelled`, so a card
+  that moved on stops paying for stale tokens. Both tokenize effects list the theme in deps.
 - **`EXT_EXTRA` is where an extension Shiki doesn't know names the language it really is** —
   `.xcstrings` is JSON, `.plist` and `.svg` are XML. A value Shiki doesn't recognise fails silently:
   `langForPath` returns null and the file renders as plain text, indistinguishable from "no grammar

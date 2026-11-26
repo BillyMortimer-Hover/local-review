@@ -407,12 +407,12 @@ test("a theme switch re-tokenizes the source under the new theme", async () => {
   vi.mocked(api.file).mockResolvedValue({ ...content("const a = 1;"), path: "a.ts" });
   render(<DiffView {...props} headRef="feature" file={file()} />);
   await waitFor(() =>
-    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 1;", "typescript", "github-dark")
+    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 1;", "typescript", "github-dark", expect.any(Function))
   );
 
   act(() => setThemePref("github-light"));
   await waitFor(() =>
-    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 1;", "typescript", "github-light")
+    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 1;", "typescript", "github-light", expect.any(Function))
   );
   // Same source both times — only the theme moved, so the file wasn't refetched.
   expect(vi.mocked(api.file).mock.calls.length).toBe(1);
@@ -611,10 +611,10 @@ test("a collapsed card tokenizes nothing until it is opened, and re-tokenizes a 
 
   fireEvent.click(screen.getByRole("button", { name: "Expand file" }));
   await waitFor(() =>
-    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 0;", "typescript", "github-light")
+    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 0;", "typescript", "github-light", expect.any(Function))
   );
   await waitFor(() =>
-    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 1;", "typescript", "github-light")
+    expect(vi.mocked(tokenize)).toHaveBeenCalledWith("const a = 1;", "typescript", "github-light", expect.any(Function))
   );
 });
 

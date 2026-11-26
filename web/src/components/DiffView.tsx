@@ -65,7 +65,10 @@ interface Props {
   activeComment: number | null;
 }
 
-const HIGHLIGHT_MAX_LINES = 2000;
+// Past this a file renders plain. Tokenizing runs in slices that yield to the browser (highlight.ts),
+// so the cost of a long file is time to colour in, not a frozen page — the bound only keeps a huge
+// generated file (which starts collapsed anyway) from spending a minute of CPU once it's opened.
+const HIGHLIGHT_MAX_LINES = 50_000;
 
 // Cards never unmount, and the React Compiler can't cache inside App's file map, so the memo
 // boundary is explicit. Every prop compares by identity except `comments` (rebuilt per read);
@@ -220,7 +223,7 @@ export const DiffView = memo(function DiffView({
       return;
     }
     let cancelled = false;
-    tokenize(source.join("\n"), lang, theme).then((toks) => {
+    tokenize(source.join("\n"), lang, theme, () => cancelled).then((toks) => {
       if (cancelled || !toks) return;
       const m = new Map<number, Token[]>();
       toks.forEach((t, i) => m.set(i + 1, t));
@@ -247,7 +250,7 @@ export const DiffView = memo(function DiffView({
       return;
     }
     let cancelled = false;
-    tokenize(contents.join("\n"), lang, theme).then((toks) => {
+    tokenize(contents.join("\n"), lang, theme, () => cancelled).then((toks) => {
       if (cancelled || !toks) return;
       const m = new Map<string, Token[]>();
       contents.forEach((c, i) => m.set(c, toks[i] ?? []));
