@@ -105,6 +105,9 @@ export/export.go        review → canonical markdown
   unresolvable ref. `uncommitted` → working tree (`unstaged`, includes untracked) or index
   (`--cached`, staged only). The response `base` is the resolved before ref. `GET /api/commits` is
   `git log base..head`.
+- **`/api/diff?commit=<sha>` is the per-commit view**: `ParentSHA(commit)` → commit, both resolved,
+  overriding `from`/`uncommitted`; the response `head` is the commit's sha, which the browser then
+  passes as `ref` to `/api/file`/`/api/blob`. `commit_view_test.go`.
 - `parseDiff` flags binaries (`Binary`), including untracked ones. Renames pair via `--find-renames`.
 - **An untracked file over `untrackedMaxBytes` (1 MiB) is never read whole** — `DiffWorktree` runs on
   every `diff` ping, and an agent's stray log was megabytes of hunks per ping per tab. It is a hunkless
@@ -214,6 +217,12 @@ fetches the marks and passes them in — so the derivation can be tested, and re
 - Threads are two levels: `replies` (body + timestamps; anchor and `type` stay on the root)
   cascade-delete with their comment, which cascades from its review. `foreign_keys` is in the DSN
   because it's per-connection; a single connection serializes access.
+- **A comment on one commit's own diff** (`commit` on add-comment, head side only, and only head or
+  an ancestor of it — `branchCommit`, via `IsAncestor`) captures its snippet **at that commit** and
+  stores it twice: `commit_sha` (so `annotateByDiff` tracks it commit → head like any other) and
+  `view_commit` (which says the lines are that commit's numbering, and is what the per-commit view
+  filters on). A range re-anchor keeps reading at `view_commit`. Export labels it
+  `(on commit <short>)`. `commit_view_test.go`, `export_test.go`.
 - `resolved` is a root flag (`POST /api/comments/{id}/resolved`), excluded from export.
   **`SetCommentResolved` deliberately does not bump `updated_at`** — that column drives the
   `(edited)` marker.

@@ -9,11 +9,13 @@ interface Params {
   setError: (msg: string | null) => void;
   // The anchor side for new comments; the server captures the snippet from it.
   side: Side;
+  // The per-commit view's commit, or "" on the branch's diff; new comments are numbered in it.
+  commit: string;
   onDelete: (id: number) => Promise<void>;
 }
 
 // Comment/reply CRUD as optimistic mutations over the comments state.
-export function useCommentActions({ review, setComments, setError, side, onDelete }: Params) {
+export function useCommentActions({ review, setComments, setError, side, commit, onDelete }: Params) {
   async function handleAddComment(args: {
     filePath: string;
     startLine: number;
@@ -23,8 +25,10 @@ export function useCommentActions({ review, setComments, setError, side, onDelet
   }): Promise<boolean> {
     if (!review) return false;
     setError(null);
+    // Built before the try: the compiler can't lower a conditional inside one (COMPILER.md).
+    const req = { ...args, side, commit: commit || undefined };
     try {
-      const c = await api.addComment(review.id, { ...args, side });
+      const c = await api.addComment(review.id, req);
       setComments((cs) => [...cs, c]);
       return true;
     } catch (e) {

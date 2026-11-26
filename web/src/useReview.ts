@@ -30,10 +30,11 @@ function branchHint(b: Branch, role: string | false): string | undefined {
 // How many of base..head's commits the "from" picker asks for; both callers pass it explicitly.
 const COMMIT_LIMIT = 50;
 
-// A picked `from` that was rebased away would 400 the next diff, so drop it — but the list holds only the newest
-// COMMIT_LIMIT commits, so absence proves removal only when the list is shorter than the cap.
-function fromWasRemoved(from: string, list: Commit[]): boolean {
-  return from !== "all" && list.length < COMMIT_LIMIT && !list.some((c) => c.sha === from);
+// A picked `from` (or viewed commit) that was rebased away would 400 the next diff, so drop it — but the list holds
+// only the newest COMMIT_LIMIT commits, so absence proves removal only when the list is shorter than the cap.
+// `none` is the pick's "nothing picked" value: "all" for from, "" for the viewed commit.
+function pickWasRemoved(pick: string, none: string, list: Commit[]): boolean {
+  return pick !== none && list.length < COMMIT_LIMIT && !list.some((c) => c.sha === pick);
 }
 
 function keepIfSameSet(prev: Set<string>, next: string[]): Set<string> {
@@ -58,6 +59,9 @@ export function useReview() {
   const [reviewedFiles, setReviewedFiles] = useState<Set<string>>(new Set());
   // uncommitted/unstaged are remembered per repo; `from` isn't, since a picked sha belongs to one head's history.
   const [from, setFrom] = useState("all");
+  // The per-commit view: one of the branch's commits shown on its own (parent → it), or "" for the branch's diff.
+  // Session state like `from`, and exclusive with it — picking either clears the other.
+  const [commit, setCommit] = useState("");
   const [uncommitted, setUncommitted] = useState(false);
   const [unstaged, setUnstaged] = useState(true);
   const [commits, setCommits] = useState<Commit[]>([]);
@@ -72,8 +76,9 @@ export function useReview() {
   const headIsCurrent = !!head && head === currentBranch;
   // A base resolving to head empties only the committed side (merge-base(head, head) is head); the uncommitted
   // sides still mean "just my uncommitted work", so force that axis on rather than refuse the base.
-  const baseIsHead = from === "all" && !!head && (base || mainBranch || "") === head;
-  const effectiveUncommitted = (uncommitted || baseIsHead) && headIsCurrent;
+  const baseIsHead = from === "all" && !commit && !!head && (base || mainBranch || "") === head;
+  // A single commit is committed history; it has no index or working-tree side.
+  const effectiveUncommitted = (uncommitted || baseIsHead) && headIsCurrent && !commit;
   // The side new comments and reviewed marks anchor to.
   const side: Side = !effectiveUncommitted ? "head" : unstaged ? "worktree" : "index";
 
@@ -83,6 +88,7 @@ export function useReview() {
       base: from === "all" ? baseRef || undefined : undefined,
       uncommitted: effectiveUncommitted,
       unstaged,
+      commit: commit || undefined,
     };
   }
 
@@ -113,6 +119,7 @@ export function useReview() {
     setReviewedFiles(new Set());
     setBase("");
     setFrom("all");
+    setCommit("");
     setUncommitted(false);
     setUnstaged(true);
     setCommits([]);
@@ -283,8 +290,9 @@ export function useReview() {
           if (cm) {
             const list = cm.commits ?? [];
             setCommits((prev) => keepIfSame(prev, list));
-            // A rebased-away `from` would 400 the next diff; reset only when the list proves it (see fromWasRemoved).
-            setFrom((cur) => (fromWasRemoved(cur, list) ? "all" : cur));
+            // A rebased-away pick would 400 the next diff; reset only when the list proves it (see pickWasRemoved).
+            setFrom((cur) => (pickWasRemoved(cur, "all", list) ? "all" : cur));
+            setCommit((cur) => (pickWasRemoved(cur, "", list) ? "" : cur));
           }
         }
       }
@@ -347,12 +355,23 @@ export function useReview() {
         if (reqSeq.current === seq) setLoading(false);
       });
     // Deliberately keyed on the view axes only — repo/head/review changes go through startReview.
-  }, [from, uncommitted, unstaged]);
+  }, [from, uncommitted, unstaged, commit]);
+
+  // The two ways to narrow the branch exclude each other, so each clears the other in the same update — one refetch.
+  function changeFrom(next: string) {
+    setFrom(next);
+    setCommit("");
+  }
+  function changeCommit(sha: string) {
+    setCommit(sha);
+    if (sha) setFrom("all");
+  }
 
   // `from` resets in the same update as head, so the auto-started startReview reads the fresh value.
   function changeHead(name: string) {
     setHead(name);
     setFrom("all");
+    setCommit("");
     // Head as its own base would compare a branch with itself; the stored pref stays — it's still the base for other heads.
     if (base === name) setBase("");
   }
@@ -523,13 +542,15 @@ export function useReview() {
         rail: true,
       })),
     ];
-    // A pick that slid out of the COMMIT_LIMIT window keeps its view (see fromWasRemoved), and Combobox blanks a
+    // A pick that slid out of the COMMIT_LIMIT window keeps its view (see pickWasRemoved), and Combobox blanks a
     // value missing from its options — so append it, last, since it's older than every commit listed.
     if (from !== "all" && !commits.some((c) => c.sha === from)) {
       opts.push({ value: from, label: from.slice(0, 7), hint: "picked earlier", rail: true });
     }
     return opts;
   }, [commits, from]);
+  // The ref the diff's new side is read at: the viewed commit, else the review's head.
+  const viewRef = commit || review?.headRef || "";
 
   return {
     repos,
@@ -549,7 +570,13 @@ export function useReview() {
     setComments,
     reviewedFiles,
     from,
-    setFrom,
+    changeFrom,
+    commit,
+    changeCommit,
+    commits,
+    // The commit list is the newest COMMIT_LIMIT; a full one may have older commits it can't show.
+    commitsTruncated: commits.length >= COMMIT_LIMIT,
+    viewRef,
     // What decides whether the from picker has a choice to offer (TopBar disables it under two).
     commitCount: commits.length,
     loading,

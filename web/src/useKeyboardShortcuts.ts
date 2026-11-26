@@ -13,6 +13,9 @@ export interface Shortcuts {
   onExport: () => void;
   onReload: () => void;
   onMarkReviewed: () => void;
+  // Step the commit list: up toward newer (and All changes), down toward older.
+  onNewerCommit: () => void;
+  onOlderCommit: () => void;
   onOpenSettings: () => void;
   onCloseSettings: () => void;
   onFocusSearch: () => void;
@@ -81,6 +84,14 @@ export function useKeyboardShortcuts(opts: Shortcuts) {
         case "v":
           e.preventDefault();
           o.onMarkReviewed();
+          break;
+        case ",":
+          e.preventDefault();
+          o.onNewerCommit();
+          break;
+        case ".":
+          e.preventDefault();
+          o.onOlderCommit();
           break;
         case "r":
           if (!o.loading) {

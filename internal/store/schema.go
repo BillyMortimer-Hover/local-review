@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS comments (
   commit_sha TEXT NOT NULL DEFAULT '',
   worktree   INTEGER NOT NULL DEFAULT 0,
   indexed    INTEGER NOT NULL DEFAULT 0,
+  view_commit TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -66,6 +67,7 @@ CREATE TABLE IF NOT EXISTS reviewed_files (
 		{"comments", "worktree", "worktree INTEGER NOT NULL DEFAULT 0"},
 		{"comments", "commit_sha", "commit_sha TEXT NOT NULL DEFAULT ''"},
 		{"comments", "indexed", "indexed INTEGER NOT NULL DEFAULT 0"},
+		{"comments", "view_commit", "view_commit TEXT NOT NULL DEFAULT ''"},
 		{"reviewed_files", "content_hash", "content_hash TEXT NOT NULL DEFAULT ''"},
 		{"reviewed_files", "worktree", "worktree INTEGER NOT NULL DEFAULT 0"},
 		{"reviewed_files", "indexed", "indexed INTEGER NOT NULL DEFAULT 0"},

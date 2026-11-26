@@ -49,3 +49,17 @@ func (r *Repo) ParentSHA(ref string) (string, error) {
 	}
 	return f[1], nil
 }
+
+// IsAncestor reports whether a is b or one of b's ancestors. merge-base --is-ancestor answers
+// on its exit code: 0 yes, 1 no, anything else (a bad ref) an error.
+func (r *Repo) IsAncestor(a, b string) (bool, error) {
+	_, err := r.run("merge-base", "--is-ancestor", a, b)
+	if err == nil {
+		return true, nil
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, err
+}

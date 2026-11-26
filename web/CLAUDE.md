@@ -59,6 +59,7 @@ src/
   styles.css             all CSS; the per-theme token blocks at the top
   components/
     TopBar               logo / selection breadcrumb + range phrase / review actions; the selection takes the slack
+    CommitList  CommitHeader  the per-commit view: the branch's commits above the file tree, and the strip over the diff
     FileExplorer         file tree, collapse, reviewed toggles, +/- counts, progress bar
     DiffView             per-file diff: fetches source, tokenizes, owns view/selection/reveal state, draws planRows
     FileHeader  MediaView  MarkdownView  LazyFile  FindBar
@@ -85,8 +86,23 @@ src/
   equal to the new head. Gated on `from === "all"`. `useReview.test.ts`, `topBar.test.tsx`.
 - **Dropping a picked `from` needs proof.** Both commit fetches pass `COMMIT_LIMIT` (50); a sha
   missing from the refetched list is gone only when the list is shorter than the cap
-  (`fromWasRemoved`) — a longer branch slides the window on every commit. `fromOptions` appends a kept
+  (`pickWasRemoved`) — a longer branch slides the window on every commit. `fromOptions` appends a kept
   pick the list lacks, or `Combobox` renders blank.
+- **The per-commit view is a third axis, `commit`** (`""` = the branch's diff, else a sha): the diff
+  is that commit against its parent (`DiffOpts.commit`), files read at it (`viewRef`), and the side
+  is forced to head (`effectiveUncommitted` and `baseIsHead` are false under it, so the remembered
+  side returns with All changes). It and `from` exclude each other — `changeFrom`/`changeCommit`
+  clear the other in the same update, so one refetch. Session state; cleared on head and repo
+  changes; dropped by `pickWasRemoved` under the same proof rule as `from`. `useReview.test.ts`.
+- **In a commit view `App`'s `comments` are that commit's only** (`viewCommit === commit`), mapped
+  by `atCommit` to sit at their stored lines (which are the commit's numbering) with the head
+  relocation and `viewCommit` stripped. Everything inline, the pane and `n`/`p` read that;
+  `reviewComments` (every comment) feeds the export count, reset, unseen activity and the `#ref`
+  popover, and `jumpToComment` leaves the commit view for a comment it doesn't hold, jumping once
+  the branch's comments include it. On the branch's diff a commit comment is badged
+  `on <short>` (`AnchorBadge`). Reviewed marks are the branch's: under a commit `reviewable` is
+  false, so the explorer, card header and `v` offer none and `NO_MARKS` keeps cards from starting
+  collapsed. `,`/`.` step the list as it reads (All, newest … oldest). `commitList.test.tsx`.
 - `branchesLoaded` tells "still loading" from "a repo with no commits". Branches are normalized from
   `null` at every ingest point.
 - **A no-op SSE ping must not churn state identity**: `keepIfSame`/`keepIfSameSet` keep the previous
@@ -355,7 +371,7 @@ mounted set reads as "it gets slow around file 70". `diffViewMemo.test.tsx`.
 
 ## Shell and chrome
 
-- Keyboard shortcuts (`useKeyboardShortcuts.ts`): `j`/`k` files, `n`/`p` comments, `v` mark
+- Keyboard shortcuts (`useKeyboardShortcuts.ts`): `j`/`k` files, `n`/`p` comments, `,`/`.` commits, `v` mark
   reviewed + jump to `nextUnreviewed`, `e` export, `r` reload, `/` file search (opens the pane
   first, focuses next frame), `?` settings, `[`/`]` panes, `Enter`/`Shift+Enter` occurrence
   matches, `Escape` clears the highlight. Bails on inputs, modifiers, open modals (except `?`), and

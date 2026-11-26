@@ -15,7 +15,30 @@ interface Props {
   expanded?: boolean;
 }
 
-export function AnchorBadge({ comment, compact = false, onToggle, expanded = false }: Props) {
+// Which commit's own diff a comment was written on. The per-commit view drops `viewCommit` from
+// the comments it shows (they're all that commit's), so this only appears on the branch's diff.
+function CommitBadge({ comment }: { comment: Comment }) {
+  if (!comment.viewCommit) return null;
+  return (
+    <span
+      className="badge badge-commit"
+      title={`Written on commit ${comment.viewCommit.slice(0, 7)}'s own diff`}
+    >
+      on {comment.viewCommit.slice(0, 7)}
+    </span>
+  );
+}
+
+export function AnchorBadge(props: Props) {
+  return (
+    <>
+      <CommitBadge comment={props.comment} />
+      <StatusBadge {...props} />
+    </>
+  );
+}
+
+function StatusBadge({ comment, compact = false, onToggle, expanded = false }: Props) {
   if (comment.anchorStatus === "moved") {
     return (
       <>

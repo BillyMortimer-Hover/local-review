@@ -23,6 +23,7 @@ const selection: Selection = {
   from: "all",
   fromOptions: [],
   onFromChange: () => {},
+  commit: "",
   commitCount: 3,
   headIsCurrent: true,
   baseIsHead: false,

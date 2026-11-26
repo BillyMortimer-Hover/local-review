@@ -3,6 +3,8 @@ import { AddFileModal } from "./components/AddFileModal";
 import { AgentPromptsModal } from "./components/AgentPromptsModal";
 import { CommentRefPopover } from "./components/CommentRefPopover";
 import { CommentsPanel } from "./components/CommentsPanel";
+import { CommitHeader } from "./components/CommitHeader";
+import { CommitList } from "./components/CommitList";
 import { DiffView } from "./components/DiffView";
 import { ExportModal } from "./components/ExportModal";
 import { FileExplorer, orderedFiles } from "./components/FileExplorer";
@@ -50,10 +52,27 @@ import { useDefaultLayout } from "./diffLayout";
 import { offsetOf, useFonts } from "./fonts";
 import { totalStat } from "./diffStats";
 import { nextUnreviewed } from "./reviewNav";
-import type { FileDiff } from "./types";
+import type { Comment, FileDiff } from "./types";
 import { effectivePath } from "./types";
-import { LS, getString, setString, writeBasePref } from "./storage";
+import { LS, getBool, getString, setBool, setString, writeBasePref } from "./storage";
 import { clamp } from "./util";
+
+// Shown for the reviewed marks while a single commit is: they belong to the branch's diff.
+const NO_MARKS: Set<string> = new Set();
+
+// In the per-commit view, a comment written on that commit's own diff sits at the lines it was
+// written on — they're numbered in that commit's version, which is what the cards show — so the
+// head-relative relocation the server derived doesn't apply here.
+function atCommit(c: Comment): Comment {
+  return {
+    ...c,
+    anchorStatus: "current",
+    currentStartLine: undefined,
+    currentEndLine: undefined,
+    currentFilePath: undefined,
+    viewCommit: undefined,
+  };
+}
 
 export default function App() {
   const {
@@ -74,7 +93,12 @@ export default function App() {
     setComments,
     reviewedFiles,
     from,
-    setFrom,
+    changeFrom,
+    commit,
+    changeCommit,
+    commits,
+    commitsTruncated,
+    viewRef,
     commitCount,
     headIsCurrent,
     baseIsHead,
@@ -97,13 +121,30 @@ export default function App() {
 
   const pendingDelete = useUndoableDelete({ setComments, setError, reviewId: review?.id });
   const { hidden: hiddenComments } = pendingDelete;
-  const comments = useMemo(
+  // Every comment on the review: what the export, the reset and the unseen-activity count describe.
+  const reviewComments = useMemo(
     () =>
       hiddenComments.size === 0
         ? storedComments
         : storedComments.filter((c) => !hiddenComments.has(c.id)),
     [storedComments, hiddenComments]
   );
+  // The comments of the diff on screen, which everything inline, in the pane and in n/p works off: all
+  // of them on the branch's diff; on one commit's, only those written on that commit, where they were.
+  const comments = useMemo(
+    () =>
+      commit ? reviewComments.filter((c) => c.viewCommit === commit).map(atCommit) : reviewComments,
+    [reviewComments, commit]
+  );
+  // Open threads per commit, for the commit list's badges.
+  const commitCommentCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of reviewComments) {
+      if (c.viewCommit && !c.resolved) m.set(c.viewCommit, (m.get(c.viewCommit) ?? 0) + 1);
+    }
+    return m;
+  }, [reviewComments]);
+  const [commitsOpen, setCommitsOpen] = useState(() => getBool(LS.commitsOpen, true));
 
   // Files opened only to comment on. Session state: the comment-bearing ones re-derive from `comments` on reload.
   const [openedFiles, setOpenedFiles] = useState<string[]>([]);
@@ -153,25 +194,42 @@ export default function App() {
   });
   const [showFullSignal, setShowFullSignal] = useState<{ path: string; n: number } | null>(null);
   const highlight = useOccurrenceHighlight(!!review, diffColRef);
-  const refHover = useCommentRefs(jumpTo);
+  const refHover = useCommentRefs(jumpToComment);
   const { commentActions, handleAddComment } = useCommentActions({
     review,
     setComments,
     setError,
     side,
+    commit,
     onDelete: pendingDelete.remove,
   });
 
+  // A #ref or a jump to a comment the commit on screen doesn't hold goes back to the branch's diff,
+  // which holds every comment, and jumps once that view's comments include it.
+  const [pendingJump, setPendingJump] = useState<number | null>(null);
+  function jumpToComment(id: number) {
+    if (commit && !comments.some((c) => c.id === id) && reviewComments.some((c) => c.id === id)) {
+      changeCommit("");
+      setPendingJump(id);
+      return;
+    }
+    jumpTo(id);
+  }
+  useEffect(() => {
+    if (pendingJump === null || !comments.some((c) => c.id === pendingJump)) return;
+    setPendingJump(null);
+    jumpTo(pendingJump);
+  }, [pendingJump, comments, jumpTo]);
 
-  const unseen = useUnseenActivity(comments, review?.id);
+  const unseen = useUnseenActivity(reviewComments, review?.id);
   useLeaveWarning();
 
   useEffect(() => {
     const badge = unseen > 0 ? `(${unseen}) ` : "";
     document.title = review
-      ? `${badge}${repo} · ${review.headRef} → ${review.baseRef} — local-review`
+      ? `${badge}${repo} · ${review.headRef}${commit ? `@${commit.slice(0, 7)}` : ""} → ${review.baseRef} — local-review`
       : "local-review";
-  }, [review, repo, unseen]);
+  }, [review, repo, unseen, commit]);
 
   const reviewId = review ? review.id : null;
   // A filter carried into another review would silently hide its comments.
@@ -206,7 +264,11 @@ export default function App() {
   }
 
   // One predicate behind both canReset and requestReset's guard, so they can't drift apart.
-  const hasReviewState = comments.length > 0 || reviewedFiles.size > 0 || !!review?.summary;
+  const hasReviewState = reviewComments.length > 0 || reviewedFiles.size > 0 || !!review?.summary;
+  // Reviewed marks are the branch's: on one commit's diff they're neither shown nor taken, or a mark
+  // would read as "this commit reviewed" and collapse the card.
+  const reviewable = !commit;
+  const shownReviewed = reviewable ? reviewedFiles : NO_MARKS;
 
   function requestReset() {
     if (!review || !hasReviewState) return;
@@ -270,7 +332,7 @@ export default function App() {
     const path = f.newPath || f.oldPath;
     return estFileHeight({
       file: f,
-      reviewed: reviewedFiles.has(path),
+      reviewed: shownReviewed.has(path),
       comments: commentsFor(commentsByPath, path),
       rowH,
       layout,
@@ -309,7 +371,7 @@ export default function App() {
 
   // Unmarking stays put: undoing a keystroke shouldn't also move you.
   function markReviewedAndAdvance() {
-    if (!selectedFile) return;
+    if (!selectedFile || !reviewable) return;
     if (reviewedFiles.has(selectedFile)) {
       toggleReviewed(selectedFile, false);
       return;
@@ -319,6 +381,14 @@ export default function App() {
     if (!next) return;
     // Marking collapses the card above the target; the jump re-aims per frame, so it lands anyway.
     jumpToFile(next);
+  }
+
+  // Steps the commit list as it reads, top to bottom: All, then newest to oldest.
+  function moveCommit(delta: number) {
+    const rows = ["", ...commits.map((c) => c.sha)];
+    const cur = rows.indexOf(commit);
+    const next = clamp((cur === -1 ? 0 : cur) + delta, 0, rows.length - 1);
+    if (rows[next] !== commit) changeCommit(rows[next]);
   }
 
   useKeyboardShortcuts({
@@ -333,6 +403,8 @@ export default function App() {
     onExport: () => setShowExport(true),
     onReload: startReview,
     onMarkReviewed: markReviewedAndAdvance,
+    onNewerCommit: () => moveCommit(-1),
+    onOlderCommit: () => moveCommit(1),
     onOpenSettings: () => setShowSettings(true),
     onCloseSettings: () => setShowSettings(false),
     // Open the pane first; the input only exists on the frame after the commit.
@@ -373,7 +445,8 @@ export default function App() {
           baseRelevant: from === "all",
           from,
           fromOptions,
-          onFromChange: setFrom,
+          onFromChange: changeFrom,
+          commit,
           commitCount,
           headIsCurrent,
           baseIsHead,
@@ -395,7 +468,8 @@ export default function App() {
           // `files`, not `allFiles`: the synthetic cards aren't changes this diff made.
           fileCount: files.length,
           stat: diffStat,
-          openCommentCount: comments.filter((c) => !c.resolved).length,
+          // The export's count, so every comment on the review, whatever the view.
+          openCommentCount: reviewComments.filter((c) => !c.resolved).length,
           canReset: hasReviewState,
         }}
       />
@@ -458,10 +532,25 @@ export default function App() {
               <PaneRail label="Files" count={allFiles.length} side="left" onExpand={toggleLeft} />
             )}
             {leftOpen && (
+              <CommitList
+                commits={commits}
+                selected={commit}
+                onSelect={changeCommit}
+                commentCounts={commitCommentCounts}
+                truncated={commitsTruncated}
+                open={commitsOpen}
+                onToggle={() => {
+                  setCommitsOpen(!commitsOpen);
+                  setBool(LS.commitsOpen, !commitsOpen);
+                }}
+              />
+            )}
+            {leftOpen && (
               <FileExplorer
                 files={allFiles}
                 comments={comments}
-                reviewed={reviewedFiles}
+                reviewed={shownReviewed}
+                reviewable={reviewable}
                 selected={selectedFile}
                 onSelect={jumpToFile}
                 onToggleReviewed={toggleReviewed}
@@ -486,6 +575,7 @@ export default function App() {
             onKeyDown={leftOpen ? (e) => onResizeKey(e, "left") : undefined}
           />
           <div className="diff-pane">
+            {commit && <CommitHeader commit={commit} commits={commits} onSelect={changeCommit} />}
             <div className="diff-column" ref={diffColRef}>
               {allFiles.length === 0 && loading && (
                 <div className="empty">
@@ -497,7 +587,11 @@ export default function App() {
                 <EmptyState
                   icon={<IconFileDiff />}
                   title="No changes to review"
-                  hint="Nothing differs between the two ends of this comparison. Widen it from the toolbar — a different base, an earlier commit to start from, or the staged / working-tree side."
+                  hint={
+                    commit
+                      ? "This commit changes no file content — a merge resolved cleanly, or an empty commit."
+                      : "Nothing differs between the two ends of this comparison. Widen it from the toolbar — a different base, an earlier commit to start from, or the staged / working-tree side."
+                  }
                 />
               )}
               <CommentIdsContext.Provider value={commentIds}>
@@ -515,13 +609,14 @@ export default function App() {
                       <DiffView
                         file={f}
                         repo={repo}
-                        headRef={review.headRef}
+                        headRef={viewRef}
                         baseRef={baseSha}
                         side={side}
                         comments={fileComments}
                         onAddComment={handleAddComment}
                         actions={commentActions}
-                        reviewed={reviewedFiles.has(path)}
+                        reviewed={shownReviewed.has(path)}
+                        reviewable={reviewable}
                         onToggleReviewed={toggleReviewed}
                         expandTarget={pathSignal(expandTarget, path)}
                         expandComment={commentSignal(expandComment, fileComments)}
@@ -586,7 +681,7 @@ export default function App() {
                   filter={commentFilter}
                   onFilterChange={setCommentFilter}
                   authors={commentAuthors}
-                  onJump={jumpTo}
+                  onJump={jumpToComment}
                   onJumpToDraft={jumpToDraft}
                   fileOrder={orderedFilePaths}
                   onDelete={commentActions.onDelete}
@@ -600,7 +695,7 @@ export default function App() {
       {showAddFile && review && (
         <AddFileModal
           repo={repo}
-          headRef={review.headRef}
+          headRef={viewRef}
           present={new Set(orderedFilePaths)}
           onSelect={openFile}
           onClose={() => setShowAddFile(false)}
@@ -648,7 +743,7 @@ export default function App() {
 
       {confirmingReset && (
         <ResetConfirmModal
-          commentCount={comments.length}
+          commentCount={reviewComments.length}
           reviewedCount={reviewedFiles.size}
           hasSummary={!!review?.summary}
           onCancel={() => setConfirmingReset(false)}
@@ -656,7 +751,7 @@ export default function App() {
         />
       )}
 
-      <CommentRefPopover hovered={refHover} comments={comments} />
+      <CommentRefPopover hovered={refHover} comments={reviewComments} />
 
       {pendingDelete.pending !== null && (
         <UndoToast

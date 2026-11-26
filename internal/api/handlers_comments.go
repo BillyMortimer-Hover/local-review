@@ -4,6 +4,7 @@ package api
 import (
 	"net/http"
 
+	"local-review/internal/git"
 	"local-review/internal/review"
 	"local-review/internal/store"
 )
@@ -17,6 +18,9 @@ type addCommentReq struct {
 	Author    string            `json:"author"`
 	// Omitted is the head side, which is what an API agent commenting on committed code wants.
 	Side string `json:"side"` // "" (head) | "head" | "worktree" | "index"
+	// A commit on the branch: the comment is on that commit's own diff, its lines numbered in
+	// that commit's version of the file. Head side only.
+	Commit string `json:"commit"`
 }
 
 func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) error {
@@ -60,29 +64,63 @@ func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	sha, _ := repo.ResolveSHA(headRef)
+	headSHA := sha
+	// The ref the lines are numbered in: head, or the commit whose own diff the comment is on.
+	readRef, viewCommit := headRef, ""
+	if req.Commit != "" {
+		if viewCommit, err = s.branchCommit(repo, req.Commit, headRef, side); err != nil {
+			return err
+		}
+		readRef, sha = viewCommit, viewCommit
+	}
 	// Captured server-side so the stored text always matches the file; line-0 file comments stay empty.
 	snippet := ""
 	if req.StartLine > 0 {
-		snippet = review.CaptureSnippet(repo, headRef, req.FilePath, req.StartLine, req.EndLine, side)
+		snippet = review.CaptureSnippet(repo, readRef, req.FilePath, req.StartLine, req.EndLine, side)
 	}
 	c, err := s.Store.AddComment(store.Comment{
-		ReviewID:  id,
-		FilePath:  req.FilePath,
-		StartLine: req.StartLine,
-		EndLine:   req.EndLine,
-		Snippet:   snippet,
-		Type:      req.Type,
-		Body:      req.Body,
-		Author:    req.Author,
-		CommitSHA: sha,
-		Side:      side,
+		ReviewID:   id,
+		FilePath:   req.FilePath,
+		StartLine:  req.StartLine,
+		EndLine:    req.EndLine,
+		Snippet:    snippet,
+		Type:       req.Type,
+		Body:       req.Body,
+		Author:     req.Author,
+		CommitSHA:  sha,
+		Side:       side,
+		ViewCommit: viewCommit,
 	})
 	if err != nil {
 		return err
 	}
-	c = review.AnnotateComment(repo, headRef, sha, c)
+	c = review.AnnotateComment(repo, headRef, headSHA, c)
 	s.notify(id)
 	return writeJSON(w, c)
+}
+
+// branchCommit resolves the commit a per-commit-view comment is written on. It has to be head or
+// one of its ancestors: anchoring maps the commit's lines through `git diff <commit> head`, which
+// means nothing for a commit off to the side.
+func (s *Server) branchCommit(repo *git.Repo, commit, headRef string, side store.Side) (string, error) {
+	if !side.IsHead() {
+		return "", badRequest(errString("a comment on a commit's own diff is on committed code, so its side is head"))
+	}
+	if err := validRef(commit); err != nil {
+		return "", err
+	}
+	sha, err := repo.ResolveSHA(commit)
+	if err != nil {
+		return "", badRequestf("unknown commit: %s", commit)
+	}
+	ok, err := repo.IsAncestor(sha, headRef)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", badRequestf("%s is not a commit on %s", commit, headRef)
+	}
+	return sha, nil
 }
 
 func (s *Server) handleListComments(w http.ResponseWriter, r *http.Request) error {
@@ -166,9 +204,15 @@ func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) err
 	if reanchor {
 		snippet = ""
 		if startLine > 0 && repo != nil {
-			snippet = review.CaptureSnippet(repo, headRef, existing.FilePath, startLine, endLine, existing.Side)
-			if sha, err := repo.ResolveSHA(headRef); err == nil {
-				commitSHA, headSHA = sha, sha
+			if existing.ViewCommit != "" {
+				// A comment on a commit's own diff keeps its lines numbered in that commit.
+				snippet = review.CaptureSnippet(repo, existing.ViewCommit, existing.FilePath, startLine, endLine, existing.Side)
+				commitSHA = existing.ViewCommit
+			} else {
+				snippet = review.CaptureSnippet(repo, headRef, existing.FilePath, startLine, endLine, existing.Side)
+				if sha, err := repo.ResolveSHA(headRef); err == nil {
+					commitSHA, headSHA = sha, sha
+				}
 			}
 		}
 	}

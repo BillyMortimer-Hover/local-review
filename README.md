@@ -29,6 +29,9 @@ One binary: Go backend with the React frontend embedded. Nothing to install but 
 - **Branch-scoped diff.** Diffs against the merge-base with your trunk, so you only
   see what the branch adds. Narrow it to one commit onwards, or compare against your
   working tree or index instead.
+- **Commit by commit.** The branch's commits are listed above the file tree: pick one
+  to review just its own changes (`,` / `.` step newer / older), or **All changes** for
+  the whole branch. A comment left on a commit follows its lines onto the branch head.
 - **Comment anywhere.** Any line or dragged range, changed or not, even in files the
   branch never touched. Threads with replies, a type per comment (general, bug,
   suggestion, question, nit), `#id` cross-references, and a summary that leads the export.
@@ -149,6 +152,13 @@ Opens `http://127.0.0.1:7777`. From there:
    own commits, that commit included. **uncommitted** compares against your working
    tree instead, and unticking **unstaged** compares against the index. These are view
    options: comments and reviewed marks stay put as you switch.
+   Or review it **commit by commit**: the **Commits** list above the file tree shows the
+   branch's own commits, newest first. Pick one to see only that commit's changes against
+   its parent; **All changes** goes back to the whole branch. A comment written on a
+   commit is numbered in that commit's version of the file, shows on that commit, and
+   appears on the whole-branch diff (and in the export) wherever its lines sit on head now,
+   badged with the commit. Reviewed marks belong to the whole branch, so a commit view
+   doesn't show them.
 3. **Review, then export.** Click a line number or drag across a range to comment.
    The **+** above the file tree pulls in a file the branch didn't touch. **Export**
    previews the markdown, then copies or downloads it.

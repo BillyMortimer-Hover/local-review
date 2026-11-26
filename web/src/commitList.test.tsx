@@ -1,0 +1,53 @@
+import { expect, test, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { CommitList } from "./components/CommitList";
+import { CommitHeader } from "./components/CommitHeader";
+
+const commits = [
+  { sha: "c3sha", shortSha: "c3", subject: "third", relDate: "1 hour ago" },
+  { sha: "c2sha", shortSha: "c2", subject: "second", relDate: "2 hours ago" },
+  { sha: "c1sha", shortSha: "c1", subject: "first", relDate: "3 hours ago" },
+];
+
+test("the list offers All changes then each commit, marks the one on screen, and picks by sha", () => {
+  const onSelect = vi.fn();
+  render(
+    <CommitList
+      commits={commits}
+      selected="c2sha"
+      onSelect={onSelect}
+      commentCounts={new Map([["c2sha", 2]])}
+      truncated={false}
+      open
+      onToggle={() => {}}
+    />
+  );
+  const rows = screen.getAllByRole("listitem");
+  expect(rows.map((r) => r.querySelector(".commit-subject")?.textContent)).toEqual([
+    "All changes",
+    "third",
+    "second",
+    "first",
+  ]);
+  expect(rows[2].getAttribute("aria-current")).toBe("true");
+  expect(rows[2].querySelector(".comment-count")?.textContent).toContain("2");
+  fireEvent.click(rows[3]);
+  expect(onSelect).toHaveBeenLastCalledWith("c1sha");
+  fireEvent.click(rows[0]);
+  expect(onSelect).toHaveBeenLastCalledWith("");
+});
+
+test("the header steps to the newer and older neighbours, and stops at the ends", () => {
+  const onSelect = vi.fn();
+  const { rerender } = render(<CommitHeader commit="c2sha" commits={commits} onSelect={onSelect} />);
+  fireEvent.click(screen.getByLabelText("Newer commit"));
+  expect(onSelect).toHaveBeenLastCalledWith("c3sha");
+  fireEvent.click(screen.getByLabelText("Older commit"));
+  expect(onSelect).toHaveBeenLastCalledWith("c1sha");
+  expect(screen.getByText("2 of 3")).toBeTruthy();
+
+  rerender(<CommitHeader commit="c1sha" commits={commits} onSelect={onSelect} />);
+  expect((screen.getByLabelText("Older commit") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByText("All changes"));
+  expect(onSelect).toHaveBeenLastCalledWith("");
+});

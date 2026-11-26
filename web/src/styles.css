@@ -2487,6 +2487,12 @@ textarea:focus-visible {
   background: var(--warn-soft);
   text-transform: none;
 }
+.badge-commit {
+  color: var(--accent);
+  background: var(--accent-soft);
+  text-transform: none;
+  font-family: var(--font-mono);
+}
 /* Sets no background: a none here would win on source order and strip .badge's tint. */
 .badge-toggle {
   cursor: pointer;
@@ -3264,4 +3270,134 @@ kbd {
   .toast-timer {
     display: none;
   }
+}
+
+/* Commits: the branch's own commits above the file tree; one row is the diff on screen. */
+.commits {
+  border-bottom: 1px solid var(--border);
+}
+.commits-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-weight: 600;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}
+.commits-head .chevron {
+  color: var(--muted);
+}
+.commits-head .muted {
+  font-weight: 400;
+}
+.commits-head-current {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+/* Its own scroller, so a long branch can't push the file tree out of the pane. */
+.commits-list {
+  max-height: 36vh;
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+.commit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 4px 12px 4px 14px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.commit-row:hover:not(.active) {
+  background: var(--bg-hover);
+}
+.commit-row.active {
+  background: var(--bg-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.commit-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
+.commit-row-all .commit-subject {
+  font-weight: 600;
+}
+.commit-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+.commit-meta .comment-count {
+  margin-left: auto;
+}
+.commit-sha {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--accent);
+}
+.commits-empty {
+  padding: 4px 14px;
+  font-size: var(--text-xs);
+}
+
+/* Heads the diff column while one commit is shown: which, its neighbours, the way back. */
+.commit-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 12px;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.commit-header-label {
+  flex: none;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--text-xs);
+}
+.commit-header .commit-sha {
+  flex: none;
+  font-size: var(--text-sm);
+}
+.commit-header-subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.commit-header-date,
+.commit-header-pos {
+  flex: none;
+  white-space: nowrap;
+}
+.commit-header .btn {
+  flex: none;
+}
+.commit-header-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

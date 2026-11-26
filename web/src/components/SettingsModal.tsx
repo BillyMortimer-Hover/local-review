@@ -78,6 +78,12 @@ export function SettingsModal({
                 </tr>
                 <tr>
                   <td>
+                    <kbd>,</kbd> / <kbd>.</kbd>
+                  </td>
+                  <td>Newer / older commit (All changes heads the list)</td>
+                </tr>
+                <tr>
+                  <td>
                     <kbd>v</kbd>
                   </td>
                   <td>Mark the current file reviewed and jump to the next unreviewed one</td>

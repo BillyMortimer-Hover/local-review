@@ -11,6 +11,8 @@ interface Props {
   files: FileDiff[];
   comments: Comment[];
   reviewed: Set<string>;
+  // False while one commit is shown on its own: reviewed marks are the branch's, so no checkboxes or progress.
+  reviewable?: boolean;
   selected: string | null;
   onSelect: (path: string) => void;
   onToggleReviewed: (path: string, reviewed: boolean) => void;
@@ -99,6 +101,7 @@ export function FileExplorer({
   files,
   comments,
   reviewed,
+  reviewable = true,
   selected,
   onSelect,
   onToggleReviewed,
@@ -199,7 +202,7 @@ export function FileExplorer({
               }
             }}
           >
-            <input
+            {reviewable && <input
               type="checkbox"
               checked={done}
               ref={(el) => {
@@ -210,14 +213,16 @@ export function FileExplorer({
               aria-label={`Mark ${n.name} folder reviewed`}
               onChange={(e) => onToggleFolder(collectFilePaths(n), e.target.checked)}
               onClick={(e) => e.stopPropagation()}
-            />
+            />}
             <Chevron open={!isCollapsed} size={10} className="tree-chevron" />
             <span className={`tree-folder${done ? " reviewed" : ""}`}>
               <HighlightMatch text={n.name} needle={q} />
             </span>
-            <span className="muted tree-progress">
-              {stats.reviewed}/{stats.total}
-            </span>
+            {reviewable && (
+              <span className="muted tree-progress">
+                {stats.reviewed}/{stats.total}
+              </span>
+            )}
           </div>
         );
         if (!isCollapsed) out.push(...renderNodes(n.children, depth + 1));
@@ -234,13 +239,15 @@ export function FileExplorer({
             }`}
             style={indent}
           >
-            <input
-              type="checkbox"
-              checked={isReviewed}
-              title="Mark file reviewed"
-              onChange={(e) => onToggleReviewed(n.path, e.target.checked)}
-              onClick={(e) => e.stopPropagation()}
-            />
+            {reviewable && (
+              <input
+                type="checkbox"
+                checked={isReviewed}
+                title="Mark file reviewed"
+                onChange={(e) => onToggleReviewed(n.path, e.target.checked)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
             <button className="explorer-name" title={n.path} onClick={() => onSelect(n.path)}>
               <span className={`fstat fstat-${n.file.status}`}>
                 {STATUS_MARK[n.file.status] ?? "M"}
@@ -269,14 +276,18 @@ export function FileExplorer({
             title={
               searching
                 ? undefined
-                : openedCount > 0
+                : !reviewable
+                  ? "Files this commit changes. Reviewed marks belong to the whole branch — pick All changes to mark files"
+                  : openedCount > 0
                   ? `${reviewedCount} of ${changedFiles.length} changed files marked reviewed — ${openedCount} more listed below were opened only to comment on and aren't counted`
                   : `${reviewedCount} of ${changedFiles.length} changed files marked reviewed`
             }
           >
             {searching
               ? `${shown.length} match${shown.length === 1 ? "" : "es"}`
-              : `${reviewedCount}/${changedFiles.length} reviewed`}
+              : reviewable
+                ? `${reviewedCount}/${changedFiles.length} reviewed`
+                : `${changedFiles.length} changed`}
           </span>
           <button
             className="btn btn-icon explorer-add"
@@ -296,7 +307,7 @@ export function FileExplorer({
             <IconChevronLeft />
           </button>
         </div>
-        <div
+        {reviewable && <div
           className="explorer-progress"
           role="progressbar"
           aria-valuemin={0}
@@ -312,7 +323,7 @@ export function FileExplorer({
                 : "0%",
             }}
           />
-        </div>
+        </div>}
         <div className="explorer-search-row">
           <SearchInput
             inputRef={searchRef}

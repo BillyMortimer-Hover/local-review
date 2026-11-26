@@ -27,6 +27,8 @@ export type DiffOpts = {
   base?: string;
   uncommitted: boolean;
   unstaged: boolean;
+  // The per-commit view: one commit's own changes (its parent → it). Overrides every axis above.
+  commit?: string;
 };
 
 // The version of a file a comment or reviewed mark is anchored to; one value, so the impossible "both" can't be expressed.
@@ -95,6 +97,9 @@ export interface Comment {
   author: string;
   resolved: boolean;
   commitSha: string;
+  // The commit whose own diff the comment was written on (the per-commit view), with its lines
+  // numbered in that commit's version; absent for a comment on the branch's diff.
+  viewCommit?: string;
   side: Side;
   anchorStatus?: AnchorStatus;
   currentStartLine?: number;

@@ -37,6 +37,8 @@ func (s *Server) handleBranches(w http.ResponseWriter, r *http.Request) error {
 
 // handleDiff diffs `from` (all → merge-base(base, head); a sha → its parent, so that commit's
 // own changes show) against head, the working tree or the index per uncommitted/unstaged.
+// `commit` instead diffs that one commit against its parent — the per-commit view — and
+// overrides every other axis; the response's head is then the commit's sha.
 func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) error {
 	repo, err := s.repoParam(r)
 	if err != nil {
@@ -45,6 +47,9 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) error {
 	head := r.URL.Query().Get("head")
 	if err := validRef(head); err != nil {
 		return err
+	}
+	if commit := r.URL.Query().Get("commit"); commit != "" {
+		return s.writeCommitDiff(w, repo, commit)
 	}
 	from := r.URL.Query().Get("from")
 	uncommitted := r.URL.Query().Get("uncommitted") == "true"
@@ -84,6 +89,28 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) error {
 	}
 	repo.MarkAttributes(diff)
 	return writeJSON(w, map[string]any{"base": fromRef, "head": head, "files": diff})
+}
+
+// writeCommitDiff answers /api/diff?commit=: one commit's own changes, parent → commit, both
+// resolved shas so the result never moves.
+func (s *Server) writeCommitDiff(w http.ResponseWriter, repo *git.Repo, commit string) error {
+	if err := validRef(commit); err != nil {
+		return err
+	}
+	sha, err := repo.ResolveSHA(commit)
+	if err != nil {
+		return badRequestf("unknown commit: %s", commit)
+	}
+	parent, err := repo.ParentSHA(sha)
+	if err != nil {
+		return err
+	}
+	diff, err := repo.Diff(parent, sha)
+	if err != nil {
+		return err
+	}
+	repo.MarkAttributes(diff)
+	return writeJSON(w, map[string]any{"base": parent, "head": sha, "files": diff})
 }
 
 // handleFiles lists the tracked files at ref, for commenting on a file the branch didn't change.

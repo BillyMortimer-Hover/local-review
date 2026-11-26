@@ -34,6 +34,10 @@ type Comment struct {
 	Author    string      `json:"author"`
 	Resolved  bool        `json:"resolved"`
 	CommitSHA string      `json:"commitSha"`
+	// The one commit whose own diff the comment was written on (the per-commit view), its lines
+	// numbered in that commit's version; empty for a comment made on the branch's diff. CommitSHA
+	// equals it, so the anchor still tracks the comment onto head like any other.
+	ViewCommit string `json:"viewCommit,omitempty"`
 	// Stored as two flags (see side.go); one value everywhere else.
 	Side      Side      `json:"side"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -48,14 +52,14 @@ type Comment struct {
 }
 
 // The SELECT order here and the Scan order in scanComment must move together.
-const commentCols = `id, review_id, file_path, start_line, end_line, snippet, type, body, created_at, updated_at, resolved, author, commit_sha, worktree, indexed`
+const commentCols = `id, review_id, file_path, start_line, end_line, snippet, type, body, created_at, updated_at, resolved, author, commit_sha, worktree, indexed, view_commit`
 
 func scanComment(sc rowScanner) (Comment, error) {
 	var c Comment
 	var created, updated string
 	var worktree, indexed bool
 	if err := sc.Scan(&c.ID, &c.ReviewID, &c.FilePath, &c.StartLine, &c.EndLine,
-		&c.Snippet, &c.Type, &c.Body, &created, &updated, &c.Resolved, &c.Author, &c.CommitSHA, &worktree, &indexed); err != nil {
+		&c.Snippet, &c.Type, &c.Body, &created, &updated, &c.Resolved, &c.Author, &c.CommitSHA, &worktree, &indexed, &c.ViewCommit); err != nil {
 		return Comment{}, err
 	}
 	c.Side = sideFromFlags(worktree, indexed)
@@ -87,9 +91,9 @@ func (s *Store) AddComment(c Comment) (*Comment, error) {
 	now := nowStr()
 	worktree, indexed := c.Side.flags()
 	res, err := s.db.Exec(
-		`INSERT INTO comments (review_id, file_path, start_line, end_line, snippet, type, body, author, commit_sha, worktree, indexed, created_at, updated_at)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		c.ReviewID, c.FilePath, c.StartLine, c.EndLine, c.Snippet, c.Type, c.Body, c.Author, c.CommitSHA, worktree, indexed, now, now)
+		`INSERT INTO comments (review_id, file_path, start_line, end_line, snippet, type, body, author, commit_sha, worktree, indexed, view_commit, created_at, updated_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.ReviewID, c.FilePath, c.StartLine, c.EndLine, c.Snippet, c.Type, c.Body, c.Author, c.CommitSHA, worktree, indexed, c.ViewCommit, now, now)
 	if err != nil {
 		return nil, err
 	}

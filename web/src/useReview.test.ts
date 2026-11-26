@@ -94,7 +94,7 @@ test("changing head resets the 'from' picker to all", async () => {
   const { result } = renderHook(() => useReview());
   await waitFor(() => expect(result.current.head).toBe("main"));
 
-  act(() => result.current.setFrom("abc123"));
+  act(() => result.current.changeFrom("abc123"));
   expect(result.current.from).toBe("abc123");
 
   act(() => result.current.changeHead("feature"));
@@ -146,7 +146,7 @@ test("an SSE diff ping resets a 'from' whose commit was rebased away", async () 
   const { result } = renderHook(() => useReview());
   await waitFor(() => expect(result.current.review).not.toBeNull()); // SSE now subscribed
 
-  act(() => result.current.setFrom("c2"));
+  act(() => result.current.changeFrom("c2"));
   expect(result.current.from).toBe("c2");
 
   // The branch is rebased — a ref move, which is the ping that carries the commit refetch.
@@ -176,7 +176,7 @@ test("an SSE refs ping keeps a 'from' that only slid out of the commit window", 
   const { result } = renderHook(() => useReview());
   await waitFor(() => expect(result.current.review).not.toBeNull()); // SSE now subscribed
 
-  act(() => result.current.setFrom("c1"));
+  act(() => result.current.changeFrom("c1"));
   expect(result.current.from).toBe("c1");
 
   // A commit lands (a ref move): the window slides and c1 falls off the end, though it still exists.
@@ -211,7 +211,7 @@ test("diffOpts maps the view axes to the api.diff params", async () => {
   act(() => result.current.changeSide("index")); // staged only → git index
   await waitFor(() => expect(lastOpts()).toMatchObject({ uncommitted: true, unstaged: false }));
 
-  act(() => result.current.setFrom("c1")); // since a commit → base dropped
+  act(() => result.current.changeFrom("c1")); // since a commit → base dropped
   await waitFor(() => {
     const o = lastOpts();
     expect(o).toMatchObject({ from: "c1", uncommitted: true, unstaged: false });
@@ -637,8 +637,8 @@ test("a superseded (slow) diff response is discarded", async () => {
       }) as ReturnType<typeof api.diff>
   );
 
-  act(() => result.current.setFrom("c1")); // slow (older reqSeq)
-  act(() => result.current.setFrom("c2")); // fast, empty (newer reqSeq)
+  act(() => result.current.changeFrom("c1")); // slow (older reqSeq)
+  act(() => result.current.changeFrom("c2")); // fast, empty (newer reqSeq)
   await waitFor(() => expect(result.current.from).toBe("c2"));
 
   // Release the stale c1 response last — it must not clobber c2's (empty) result.
@@ -719,7 +719,7 @@ test("a picked 'from' commit leaves the committed side available", async () => {
   await waitFor(() => expect(result.current.head).toBe("main"));
   expect(result.current.baseIsHead).toBe(true);
 
-  act(() => result.current.setFrom("c1"));
+  act(() => result.current.changeFrom("c1"));
   await waitFor(() => expect(result.current.baseIsHead).toBe(false));
   expect(result.current.side).toBe("head");
 });
@@ -750,4 +750,95 @@ test("a remembered base equal to the defaulted head is not restored", async () =
   await waitFor(() => expect(result.current.head).toBe("main"));
 
   expect(result.current.base).toBe("");
+});
+
+// The per-commit view: one commit's own diff, exclusive with `from`, committed-only.
+// Earlier tests leave createReview/getReview answering with their own review; the axis effect stands
+// down when the review's head isn't the picked head, so pin one whose head is `feature`.
+function pinFeatureReview() {
+  const rev = {
+    id: 900,
+    repoPath: "A",
+    baseRef: "main",
+    headRef: "feature",
+    headSha: "sha",
+    status: "draft",
+    summary: "",
+    createdAt: "",
+    updatedAt: "",
+    comments: [],
+    reviewedFiles: [],
+  };
+  vi.mocked(api.createReview).mockResolvedValue(rev);
+  vi.mocked(api.getReview).mockResolvedValue(rev);
+}
+const twoCommits = {
+  commits: [
+    { sha: "c2", shortSha: "c2", subject: "second", relDate: "" },
+    { sha: "c1", shortSha: "c1", subject: "first", relDate: "" },
+  ],
+};
+
+test("viewing a commit diffs only that commit, at that commit, on the head side", async () => {
+  vi.mocked(api.branches).mockResolvedValue(onFeature);
+  vi.mocked(api.commits).mockResolvedValue(twoCommits);
+  pinFeatureReview();
+  const { result } = renderHook(() => useReview());
+  await waitFor(() => expect(result.current.review).not.toBeNull());
+  act(() => result.current.changeSide("worktree"));
+  expect(result.current.side).toBe("worktree");
+
+  vi.mocked(api.diff).mockClear();
+  act(() => result.current.changeCommit("c1"));
+  await waitFor(() => expect(api.diff).toHaveBeenCalled());
+  const opts = vi.mocked(api.diff).mock.calls.at(-1)![2];
+  expect(opts.commit).toBe("c1");
+  expect(opts.uncommitted).toBe(false);
+  // A commit has no uncommitted side, and its files are read at the commit.
+  expect(result.current.side).toBe("head");
+  expect(result.current.viewRef).toBe("c1");
+
+  // Back to the branch: the remembered side comes back with it.
+  act(() => result.current.changeCommit(""));
+  expect(result.current.side).toBe("worktree");
+  expect(result.current.viewRef).toBe("feature");
+});
+
+test("a from pick and a viewed commit clear each other, and a head change clears the commit", async () => {
+  vi.mocked(api.branches).mockResolvedValue(onFeature);
+  pinFeatureReview();
+  vi.mocked(api.commits).mockResolvedValue(twoCommits);
+  const { result } = renderHook(() => useReview());
+  await waitFor(() => expect(result.current.review).not.toBeNull());
+
+  act(() => result.current.changeFrom("c1"));
+  act(() => result.current.changeCommit("c2"));
+  expect(result.current.from).toBe("all");
+  expect(result.current.commit).toBe("c2");
+
+  act(() => result.current.changeFrom("c1"));
+  expect(result.current.commit).toBe("");
+  expect(result.current.from).toBe("c1");
+
+  act(() => result.current.changeCommit("c2"));
+  act(() => result.current.changeHead("main"));
+  expect(result.current.commit).toBe("");
+});
+
+test("an SSE refs ping drops a viewed commit that was rebased away", async () => {
+  vi.mocked(api.commits).mockResolvedValue(twoCommits);
+  const { result } = renderHook(() => useReview());
+  await waitFor(() => expect(result.current.review).not.toBeNull());
+
+  act(() => result.current.changeCommit("c2"));
+  expect(result.current.commit).toBe("c2");
+
+  vi.mocked(api.commits).mockResolvedValue({
+    commits: [{ sha: "c3", shortSha: "c3", subject: "c", relDate: "" }],
+  });
+  const es = (globalThis as unknown as { EventSource: { instances: { onmessage: ((e: { data: string }) => void) | null }[] } }).EventSource.instances.at(-1);
+  await act(async () => {
+    es?.onmessage?.({ data: "refs" });
+  });
+  await waitFor(() => expect(result.current.commit).toBe(""));
 });

@@ -174,6 +174,22 @@ func lineLabel(start, end int) string {
 }
 
 func anchorLabel(c store.Comment) string {
+	label := lineAnchorLabel(c)
+	if c.ViewCommit != "" {
+		// Written on that commit's own diff; the lines are where it sits on head now.
+		label += fmt.Sprintf(" (on commit %s)", shortSHA(c.ViewCommit))
+	}
+	return label
+}
+
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
+func lineAnchorLabel(c store.Comment) string {
 	if c.StartLine == 0 {
 		return "file"
 	}

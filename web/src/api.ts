@@ -60,6 +60,10 @@ export const api = {
 
   diff: (repo: string, head: string, opts: DiffOpts) => {
     const p = new URLSearchParams({ repo, head });
+    if (opts.commit) {
+      p.set("commit", opts.commit);
+      return req<DiffResponse>(`/api/diff?${p.toString()}`);
+    }
     if (opts.from && opts.from !== "all") p.set("from", opts.from);
     if (opts.base) p.set("base", opts.base);
     if (opts.uncommitted) {
@@ -109,6 +113,8 @@ export const api = {
       type: CommentType;
       body: string;
       side: Side;
+      // Set in the per-commit view: the lines are numbered in that commit's version of the file.
+      commit?: string;
     }
   ) =>
     req<Comment>(`/api/reviews/${reviewId}/comments`, {

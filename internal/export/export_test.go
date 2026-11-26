@@ -262,3 +262,22 @@ func TestLangForPath(t *testing.T) {
 		}
 	}
 }
+
+// A comment written on one commit's own diff says which commit, beside wherever it sits on head now.
+func TestRenderNamesTheCommitACommentWasWrittenOn(t *testing.T) {
+	r := &store.Review{
+		HeadRef: "feature", BaseRef: "main", HeadSHA: "abc1234",
+		Comments: []store.Comment{
+			{ID: 7, FilePath: "f.go", StartLine: 4, EndLine: 4, Type: "nit", Body: "x",
+				ViewCommit: "0123456789abcdef", AnchorStatus: store.AnchorMoved, CurrentStartLine: 5, CurrentEndLine: 5},
+			{ID: 8, FilePath: "f.go", StartLine: 9, EndLine: 9, Type: "nit", Body: "y"},
+		},
+	}
+	out := Render(r, false, "")
+	if !strings.Contains(out, "### #7 · L5 (moved from L4) (on commit 0123456) · nit") {
+		t.Errorf("commit comment heading missing, got:\n%s", out)
+	}
+	if !strings.Contains(out, "### #8 · L9 · nit") {
+		t.Errorf("branch comment heading changed, got:\n%s", out)
+	}
+}

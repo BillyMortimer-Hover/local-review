@@ -20,6 +20,8 @@ export interface Selection {
   from: string;
   fromOptions: ComboOption[];
   onFromChange: (v: string) => void;
+  // The per-commit view's commit, or "". The range phrase then describes that one commit.
+  commit: string;
   commitCount: number;
   headIsCurrent: boolean;
   // The base resolves to head, so the committed range is empty by construction.
@@ -54,6 +56,17 @@ const SIDE_OPTIONS: { value: Side; label: string; title: string; disabled?: bool
 // merge-base(head, head) is head, so Committed is empty by construction; useReview already
 // forces an uncommitted side, so this dims the option the reviewer can no longer be on.
 function sideOptions(s: Selection): typeof SIDE_OPTIONS {
+  if (s.commit) {
+    return SIDE_OPTIONS.map((o) =>
+      o.value === "head"
+        ? o
+        : {
+            ...o,
+            disabled: true,
+            title: "One commit is committed history, so it has no staged or working-tree side — pick All changes to see them",
+          }
+    );
+  }
   if (!s.baseIsHead) return SIDE_OPTIONS;
   return SIDE_OPTIONS.map((o) =>
     o.value === "head"
@@ -99,6 +112,9 @@ function plural(n: number, word: string): string {
 // commit's own changes are included (the before side is its parent).
 function rangeLines(s: Selection, st: TopBarStatus): string {
   const sha = st.baseSha ? `${st.baseSha.slice(0, 7)} — ` : "";
+  if (s.commit) {
+    return `From: ${sha}the parent of ${s.commit.slice(0, 7)}\nTo: ${s.commit.slice(0, 7)}, so the diff is that one commit's own changes`;
+  }
   const from =
     s.from === "all"
       ? `${sha}the merge-base with ${s.base || "the main branch"}, so the diff is everything ${s.head} adds`
@@ -184,7 +200,7 @@ export function TopBar({ selection: s, actions, status }: Props) {
           >
             from
           </span>
-          <span title={fromDisabledTitle(s)}>
+          <span title={s.commit ? "Showing one commit on its own — pick a commit here to diff from it to head instead" : fromDisabledTitle(s)}>
             <Combobox
               ariaLabel="diff from"
               value={s.from}
@@ -202,7 +218,9 @@ export function TopBar({ selection: s, actions, status }: Props) {
           </span>
           <span
             title={
-              s.headIsCurrent
+              s.commit
+                ? "One commit is committed history, so it has no staged or working-tree side — pick All changes to see them"
+                : s.headIsCurrent
                 ? undefined
                 : "Staged and working-tree changes are only available when reviewing the branch you have checked out"
             }
@@ -212,7 +230,7 @@ export function TopBar({ selection: s, actions, status }: Props) {
               value={s.side}
               options={sideOptions(s)}
               onChange={s.onSideChange}
-              disabled={s.loading || !s.headIsCurrent}
+              disabled={s.loading || !s.headIsCurrent || !!s.commit}
             />
           </span>
           <button

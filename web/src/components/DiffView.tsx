@@ -55,6 +55,8 @@ interface Props {
   }) => Promise<boolean>;
   actions: CommentActions;
   reviewed: boolean;
+  // False on one commit's own diff, where reviewed marks (the branch's) aren't offered.
+  reviewable?: boolean;
   // Takes the path so App can pass one shared handler; a per-card closure would defeat the memo.
   onToggleReviewed: (path: string, reviewed: boolean) => void;
   expandTarget: { path: string; n: number } | null;
@@ -102,6 +104,7 @@ export const DiffView = memo(function DiffView({
   onAddComment,
   actions,
   reviewed,
+  reviewable = true,
   onToggleReviewed,
   expandTarget,
   expandComment,
@@ -635,6 +638,7 @@ export const DiffView = memo(function DiffView({
         onToggleCollapsed={() => setCollapsed((c) => !c)}
         openCount={openCount}
         reviewed={reviewed}
+        reviewable={reviewable}
         onToggleReviewed={(r) => onToggleReviewed(path, r)}
         svg={svg}
         svgAsImage={svgAsImage}

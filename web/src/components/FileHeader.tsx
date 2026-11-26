@@ -16,6 +16,8 @@ interface Props {
   onToggleCollapsed: () => void;
   openCount: number;
   reviewed: boolean;
+  // False on one commit's own diff: reviewed marks are the branch's.
+  reviewable: boolean;
   onToggleReviewed: (reviewed: boolean) => void;
   svg: boolean;
   svgAsImage: boolean;
@@ -41,6 +43,7 @@ export function FileHeader({
   onToggleCollapsed,
   openCount,
   reviewed,
+  reviewable,
   onToggleReviewed,
   svg,
   svgAsImage,
@@ -84,10 +87,12 @@ export function FileHeader({
       )}
       <DiffStatBadge stat={stat} />
       {openCount > 0 && <CommentCount n={openCount} />}
-      <label className="viewed-check" title="Mark file as reviewed">
-        <input type="checkbox" checked={reviewed} onChange={(e) => onToggleReviewed(e.target.checked)} />
-        Reviewed
-      </label>
+      {reviewable && (
+        <label className="viewed-check" title="Mark file as reviewed">
+          <input type="checkbox" checked={reviewed} onChange={(e) => onToggleReviewed(e.target.checked)} />
+          Reviewed
+        </label>
+      )}
       {svg && (
         <ViewToggle
           ariaLabel="SVG view"
