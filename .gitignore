@@ -25,3 +25,6 @@ web/dist/*
 .DS_Store
 .idea/
 *.swp
+
+# Linux builds from docker/build.sh (dev and release kept apart)
+/build/

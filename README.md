@@ -104,6 +104,22 @@ go build -o local-review .
 `./start.sh [path]` does all three and starts the server; the path is a git repository
 or a folder of them, defaulting to the current directory.
 
+### Build with Docker
+
+No Go or Bun on the machine? `docker/` holds the toolchain (the Go and Bun versions CI
+uses) and two scripts around it; the source is bind-mounted, never copied in.
+
+```sh
+docker/build.sh            # the working tree as it is → build/dev/local-review
+docker/build.sh release    # committed HEAD, through CI's checks → build/release/local-review
+docker/run.sh go test ./internal/...   # any command inside the toolchain; no command opens a shell
+```
+
+The two builds are kept apart on purpose: `dev` is whatever is on disk mid-edit, while
+`release` exports `HEAD` with `git archive`, runs the frontend and Go suites, and only then
+swaps the binary in by rename, so a copy already running is left alone and a failed build
+keeps the previous one. Caches live under `~/.cache/local-review-docker`.
+
 ## Usage
 
 ```sh
