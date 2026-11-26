@@ -3368,14 +3368,28 @@ kbd {
 
 /* Heads the diff column while one commit is shown: which, its neighbours, the way back. */
 .commit-header {
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.commit-header-row {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   padding: 6px 12px;
-  background: var(--bg-elev);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
+}
+/* The commit's description, under the row it belongs to: wrapped but with its own line breaks kept,
+   and its own scroller past a dozen lines, so a long message can't take the diff's place. */
+.commit-header-body {
+  max-height: calc(var(--text-sm) * 1.5 * 12);
+  overflow-y: auto;
+  margin: -2px 12px 0;
+  padding: 0 0 8px;
+  color: var(--text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .commit-header-label {
   flex: none;

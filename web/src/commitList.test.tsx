@@ -51,3 +51,16 @@ test("the header steps to the newer and older neighbours, and stops at the ends"
   fireEvent.click(screen.getByText("All changes"));
   expect(onSelect).toHaveBeenLastCalledWith("");
 });
+
+test("the header shows a commit's description below it, line breaks kept, and nothing for a one-liner", () => {
+  const withBody = [
+    { sha: "b2sha", shortSha: "b2", subject: "described", relDate: "", body: "Why:\n\n- one\n- two" },
+    { sha: "b1sha", shortSha: "b1", subject: "terse", relDate: "", body: "" },
+  ];
+  const { rerender } = render(<CommitHeader commit="b2sha" commits={withBody} onSelect={() => {}} />);
+  const desc = screen.getByLabelText("Commit description");
+  expect(desc.textContent).toBe("Why:\n\n- one\n- two");
+
+  rerender(<CommitHeader commit="b1sha" commits={withBody} onSelect={() => {}} />);
+  expect(screen.queryByLabelText("Commit description")).toBeNull();
+});

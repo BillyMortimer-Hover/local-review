@@ -104,7 +104,10 @@ src/
   the branch's comments include it. On the branch's diff a commit comment is badged
   `on <short>` (`AnchorBadge`). Reviewed marks are the branch's: under a commit `reviewable` is
   false, so the explorer, card header and `v` offer none and `NO_MARKS` keeps cards from starting
-  collapsed. `,`/`.` step the list as it reads (All, newest … oldest). `commitList.test.tsx`.
+  collapsed. `,`/`.` step the list as it reads (All, newest … oldest). The list is sized in rows
+  (`--commit-row-h`, line heights pinned) to show All, four commits and half the next at any font
+  size; `CommitHeader` puts the commit's `body` under its row as pre-wrapped plain text, with its own
+  scroller past a dozen lines. `commitList.test.tsx`.
 - `branchesLoaded` tells "still loading" from "a repo with no commits". Branches are normalized from
   `null` at every ingest point.
 - **A no-op SSE ping must not churn state identity**: `keepIfSame`/`keepIfSameSet` keep the previous

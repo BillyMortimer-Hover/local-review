@@ -18,6 +18,8 @@ export interface Commit {
   shortSha: string;
   subject: string;
   relDate: string;
+  // The message after the subject, trimmed; "" (or absent, from an older server) for a one-liner.
+  body?: string;
 }
 
 // The diff view's two axes, transient (not review identity). `from` is "all" (merge-base) or a commit sha, inclusive —

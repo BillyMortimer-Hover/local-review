@@ -106,7 +106,9 @@ export/export.go        review → canonical markdown
   (`--cached`, staged only). The response `base` is the resolved before ref. `GET /api/commits` is
   `git log base..head`: `limit` is a count (default 50, for an agent naming none) or `all`, which the
   browser sends — unbounded over base..head, `unscopedCommitLimit` over a whole ancestry when no base
-  resolves. It asks git for one past the limit, so `truncated` says the range went on.
+  resolves. It asks git for one past the limit, so `truncated` says the range went on. Each commit
+  carries its message `body` (for the per-commit view's header): `RecentCommits` reads `git log -z`
+  (a body spans lines; a message can't hold a NUL) with the body last and split off by `SplitN`.
 - **`/api/diff?commit=<sha>` is the per-commit view**: `ParentSHA(commit)` → commit, both resolved,
   overriding `from`/`uncommitted`; the response `head` is the commit's sha, which the browser then
   passes as `ref` to `/api/file`/`/api/blob`. `commit_view_test.go`.

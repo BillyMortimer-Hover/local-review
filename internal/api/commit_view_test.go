@@ -140,3 +140,31 @@ func TestCommentOnACommitRejectsWhatIsNotOnTheBranch(t *testing.T) {
 		}
 	}
 }
+
+// The commit list carries each message's body for the commit header: several paragraphs kept whole,
+// "" for a one-line message, and records still split right around a body that spans lines.
+func TestHandleCommitsCarriesTheMessageBody(t *testing.T) {
+	r := newRepo(t)
+	r.write("base.txt", "b\n")
+	r.commitAll("base")
+	r.git("checkout", "-q", "-b", "feature")
+	r.git("commit", "-q", "--allow-empty", "-m", "one-liner")
+	body := "Why this change:\n\n- first point\n- second point\n\nRefs: PROJ-1234"
+	r.git("commit", "-q", "--allow-empty", "-m", "with a body", "-m", body)
+	r.git("commit", "-q", "--allow-empty", "-m", "odd body", "-m", "has a \x1f unit separator")
+	s := r.server()
+
+	_, c := getCommits(t, s, "repo="+r.name+"&ref=feature&base=main&limit=all")
+	if got := subjects(c); !eqStrings(got, []string{"odd body", "with a body", "one-liner"}) {
+		t.Fatalf("subjects = %v", got)
+	}
+	if c.Commits[0].Body != "has a \x1f unit separator" {
+		t.Errorf("odd body = %q", c.Commits[0].Body)
+	}
+	if c.Commits[1].Body != body {
+		t.Errorf("body = %q, want %q", c.Commits[1].Body, body)
+	}
+	if c.Commits[2].Body != "" {
+		t.Errorf("one-liner body = %q, want empty", c.Commits[2].Body)
+	}
+}

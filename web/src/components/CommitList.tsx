@@ -73,7 +73,7 @@ export function CommitList({
                 className={`commit-row${active ? " active" : ""}`}
                 aria-current={active ? "true" : undefined}
                 onClick={() => onSelect(c.sha)}
-                title={`${c.shortSha}  ${c.subject}\n${c.relDate} — only this commit's own changes`}
+                title={`${c.shortSha}  ${c.subject}\n${c.relDate} — only this commit's own changes${c.body ? `\n\n${c.body}` : ""}`}
               >
                 <span className="commit-subject">{c.subject}</span>
                 <span className="commit-meta">
