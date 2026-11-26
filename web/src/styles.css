@@ -759,25 +759,28 @@ body {
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
   box-shadow: var(--elev-1);
-  flex-wrap: wrap;
 }
-/* Both ends are flex: 1 1 0, so the selection centres on the bar rather than on the leftover space. */
+/* The ends take only what they hold and the selection takes the rest, starting right after the
+   logo: centring it made the logo's side as wide as the actions', and that dead space was what
+   truncated long repo and branch names. */
 .topbar-side {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex: 1 1 0;
+  flex: none;
 }
 .topbar-side-end {
-  justify-content: flex-end;
+  margin-left: auto;
 }
+/* Wraps within itself, so a selection too long for one row puts the range phrase on a second line
+   instead of pushing the actions off the bar; only then do the names shrink. */
 .topbar-center {
   display: flex;
   align-items: center;
-  justify-content: center;
   flex-wrap: wrap;
-  flex: 0 1 auto;
-  gap: 8px 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px 12px;
 }
 .logo {
   font-family: "Monaspace Neon", var(--mono-fallback);
@@ -804,8 +807,11 @@ body {
   display: flex;
   align-items: center;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
 }
 .crumbs .combobox-input,
+.crumbs .combobox-sizer,
 .range .combobox-input {
   background: transparent;
   border-color: transparent;
@@ -820,14 +826,19 @@ body {
   border-color: var(--border);
 }
 .crumb-sep {
+  flex: none;
   color: var(--muted);
   user-select: none;
 }
 /* Aligns with the pickers beside it: the combobox's own padding, minus the caret's room. */
 .crumb-static {
+  min-width: 72px;
   padding: 4px 8px;
   font-size: var(--text-md);
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .spacer {
   flex: 1;
@@ -853,6 +864,41 @@ body {
   padding: 4px 24px 4px 8px;
   font-size: var(--text-md);
 }
+/* Sized by the label: the input and a hidden copy of the label share one grid cell, so the cell is
+   the label's width. Shrinkable to a floor, the input then ellipsizes, and the title shows it all. */
+.combobox-fit {
+  display: inline-grid;
+  /* Base 0, so a shrunken cell can't be held open by the label's own min-content width. */
+  grid-template-columns: minmax(0, auto);
+  width: auto;
+  min-width: 72px;
+  flex: 0 1 auto;
+}
+.combobox-fit > .combobox-input,
+.combobox-fit > .combobox-sizer {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.combobox-sizer {
+  visibility: hidden;
+  height: 0;
+  overflow: hidden;
+  white-space: pre;
+  /* The input's horizontal box, so the measured width is the one it needs. */
+  padding: 0 24px 0 8px;
+  border: 1px solid transparent;
+  font-size: var(--text-md);
+}
+.combobox-fit > .combobox-input {
+  text-overflow: ellipsis;
+}
+/* Short of room, the repo gives way first and the base (usually a short trunk name) last. */
+.crumbs > :first-child {
+  flex-shrink: 3;
+}
+.crumbs > .combobox-fit:last-child {
+  flex-shrink: 0.05;
+}
 .combobox-input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -872,7 +918,7 @@ body {
   top: calc(100% + 2px);
   left: 0;
   min-width: 100%;
-  max-width: 340px;
+  max-width: 480px;
   max-height: 320px;
   overflow: auto;
   margin: 0;

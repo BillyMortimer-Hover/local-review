@@ -27,6 +27,9 @@ interface Props {
   // Position against the viewport instead of the input. Needed inside a scrolling container, which
   // would otherwise clip the list; the topbar's pickers have no scroller over them and don't set it.
   floating?: boolean;
+  // Size to the selected label instead of a fixed width, shrinking with an ellipsis only when the
+  // row runs out of room — the topbar's repo and branch pickers, where names vary wildly in length.
+  fit?: boolean;
 }
 
 // A searchable single-select; a native <select> can't filter, which gets unwieldy with many branches.
@@ -39,6 +42,7 @@ export function Combobox({
   emptyText,
   rangePreview,
   floating,
+  fit,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -132,7 +136,13 @@ export function Combobox({
   }
 
   return (
-    <div className="combobox">
+    <div className={fit ? "combobox combobox-fit" : "combobox"}>
+      {/* Shares the input's grid cell and box metrics, so the cell is as wide as the label. */}
+      {fit && (
+        <span className="combobox-sizer" aria-hidden="true">
+          {selectedLabel}
+        </span>
+      )}
       <input
         ref={inputRef}
         type="text"
@@ -143,6 +153,8 @@ export function Combobox({
         aria-autocomplete="list"
         aria-activedescendant={open && filtered[active] ? `${listId}-${active}` : undefined}
         className="combobox-input"
+        // The default size (20) is an intrinsic width the sizer couldn't shrink below.
+        size={fit ? 1 : undefined}
         disabled={disabled}
         title={!open ? selectedLabel : undefined}
         value={open ? query : selectedLabel}

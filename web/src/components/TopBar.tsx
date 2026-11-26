@@ -135,14 +135,17 @@ export function TopBar({ selection: s, actions, status }: Props) {
           local-review
         </a>
       </div>
-      {/* The selection wraps as one cluster, so a narrow window folds it onto its own line. */}
+      {/* Takes the bar's free width; the crumbs size to their names and shrink only when it runs out. */}
       <div className="topbar-center">
         <div className="crumbs">
           {s.repoOptions.length === 1 ? (
-            <span className="crumb-static">{s.repo}</span>
+            <span className="crumb-static" title={s.repo}>
+              {s.repo}
+            </span>
           ) : (
             <Combobox
               ariaLabel="repository"
+              fit
               value={s.repo}
               options={s.repoOptions}
               onChange={s.onRepoChange}
@@ -155,6 +158,7 @@ export function TopBar({ selection: s, actions, status }: Props) {
           </span>
           <Combobox
             ariaLabel="head branch"
+            fit
             value={s.head}
             options={s.headOptions}
             onChange={s.onHeadChange}
@@ -165,6 +169,7 @@ export function TopBar({ selection: s, actions, status }: Props) {
           </span>
           <Combobox
             ariaLabel="base branch"
+            fit
             value={s.base}
             options={s.baseOptions}
             onChange={s.onBaseChange}

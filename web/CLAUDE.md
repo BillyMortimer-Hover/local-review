@@ -58,7 +58,7 @@ src/
   fonts/                 bundled woff2 + licences (Inter, Monaspace Neon, JetBrains Mono)
   styles.css             all CSS; the per-theme token blocks at the top
   components/
-    TopBar               logo / selection breadcrumb + range phrase / review actions; equal-width ends
+    TopBar               logo / selection breadcrumb + range phrase / review actions; the selection takes the slack
     FileExplorer         file tree, collapse, reviewed toggles, +/- counts, progress bar
     DiffView             per-file diff: fetches source, tokenizes, owns view/selection/reveal state, draws planRows
     FileHeader  MediaView  MarkdownView  LazyFile  FindBar
@@ -388,8 +388,12 @@ mounted set reads as "it gets slow around file 70". `diffViewMemo.test.tsx`.
   `floating`; the topbar's pickers have no scroller over them and leave it off.
   `ViewToggle` is data-driven; a per-option `disabled` carries a `title` saying why.
   `SearchInput`'s Escape clears a non-empty field, blurs or bubbles (`emptyEscape`) an empty one.
-- `TopBar`: three tracks with equal-width ends (`flex: 1 1 0`) so the selection centres on the bar;
-  the range phrase is `from` the commit picker `to` the side toggle. Icon-only buttons carry a
+- `TopBar`: the ends take only what they hold and the selection takes the rest, starting after the
+  logo — centring it made the logo's side as wide as the actions' and truncated long names. The
+  repo/head/base pickers are `Combobox` `fit`: a hidden copy of the label shares the input's grid
+  cell, so each is as wide as its name and ellipsizes only when the row runs out (repo first, base
+  last). The selection wraps within itself, putting the range phrase on a second line before any
+  name shrinks; the range phrase is `from` the commit picker `to` the side toggle. Icon-only buttons carry a
   `title` **and** an `aria-label`.
 - Agent prompts (`prompts.ts`) are templates: `{{origin}}`/`{{reviewId}}`/`{{headRef}}`/`{{baseRef}}`/
   `{{author}}` are substituted by `renderPrompt` at **copy** time — never on open, or a saved prompt
