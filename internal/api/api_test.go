@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -409,7 +410,8 @@ func TestHandleFileRejectsInvalidPath(t *testing.T) {
 // --- commit picker handler ---
 
 type commitsResp struct {
-	Commits []git.Commit `json:"commits"`
+	Commits   []git.Commit `json:"commits"`
+	Truncated bool         `json:"truncated"`
 }
 
 func getCommits(t *testing.T, s *Server, query string) (int, commitsResp) {
@@ -470,6 +472,41 @@ func TestHandleCommitsScopedToBranch(t *testing.T) {
 	_, c = getCommits(t, s, "repo="+r.name+"&ref=main&base=main")
 	if len(c.Commits) != 0 {
 		t.Errorf("main..main: subjects = %v, want empty", subjects(c))
+	}
+}
+
+// limit=all lists every commit of base..ref, however long the branch — the per-commit view picks
+// from it, so a commit past an arbitrary cap would be unreachable. A count still caps, and says so.
+func TestHandleCommitsLimitAllListsTheWholeBranch(t *testing.T) {
+	r := newRepo(t)
+	r.write("base.txt", "b\n")
+	r.commitAll("base")
+	r.git("checkout", "-q", "-b", "feature")
+	const n = 260 // past both the old 50 default and the old 200 ceiling
+	for i := range n {
+		r.git("commit", "-q", "--allow-empty", "-m", "c"+strconv.Itoa(i))
+	}
+	s := r.server()
+
+	_, all := getCommits(t, s, "repo="+r.name+"&ref=feature&base=main&limit=all")
+	if len(all.Commits) != n || all.Truncated {
+		t.Errorf("limit=all: %d commits, truncated %v; want %d, false", len(all.Commits), all.Truncated, n)
+	}
+	if all.Commits[n-1].Subject != "c0" {
+		t.Errorf("oldest listed = %q, want c0", all.Commits[n-1].Subject)
+	}
+
+	_, some := getCommits(t, s, "repo="+r.name+"&ref=feature&base=main&limit=10")
+	if len(some.Commits) != 10 || !some.Truncated {
+		t.Errorf("limit=10: %d commits, truncated %v; want 10, true", len(some.Commits), some.Truncated)
+	}
+	_, exact := getCommits(t, s, "repo="+r.name+"&ref=feature&base=main&limit="+strconv.Itoa(n))
+	if len(exact.Commits) != n || exact.Truncated {
+		t.Errorf("limit=len: %d commits, truncated %v; want %d, false", len(exact.Commits), exact.Truncated, n)
+	}
+	_, dflt := getCommits(t, s, "repo="+r.name+"&ref=feature&base=main")
+	if len(dflt.Commits) != defaultCommitLimit || !dflt.Truncated {
+		t.Errorf("no limit: %d commits, truncated %v; want %d, true", len(dflt.Commits), dflt.Truncated, defaultCommitLimit)
 	}
 }
 

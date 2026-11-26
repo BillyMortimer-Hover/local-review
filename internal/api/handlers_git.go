@@ -130,8 +130,19 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) error {
 	return writeJSON(w, map[string]any{"files": files})
 }
 
-// handleCommits lists base..ref (the branch's own commits) for the "from" picker; with no
-// resolvable base it lists ref's full ancestry.
+// Commit-list sizes: the default for a caller that names none (an agent), and the ceiling for
+// `limit=all` when no base resolves — base..ref is bounded by the branch, but a whole ancestry
+// can be a repository's entire history.
+const (
+	defaultCommitLimit    = 50
+	unscopedCommitLimit   = 1000
+	maxNumericCommitLimit = 5000
+)
+
+// handleCommits lists base..ref (the branch's own commits) for the commit pickers; with no
+// resolvable base it lists ref's full ancestry. `limit` is a count or `all` (the browser's
+// choice: a branch's commits are what the per-commit view picks from, so none may be missing);
+// `truncated` says the list stopped short of the range.
 func (s *Server) handleCommits(w http.ResponseWriter, r *http.Request) error {
 	repo, err := s.repoParam(r)
 	if err != nil {
@@ -145,17 +156,34 @@ func (s *Server) handleCommits(w http.ResponseWriter, r *http.Request) error {
 	if err := optionalRef(base); err != nil {
 		return err
 	}
-	limit := 50
-	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
-		limit = min(n, 200)
-	}
 	// Unlike diff and create-review, no resolvable base is not an error here: the picker
 	// then lists ref's whole ancestry rather than refusing to open.
-	commits, err := repo.RecentCommits(resolveBase(repo, base), ref, limit)
+	scope := resolveBase(repo, base)
+	limit := defaultCommitLimit
+	switch q := r.URL.Query().Get("limit"); {
+	case q == "all" && scope != "":
+		limit = 0
+	case q == "all":
+		limit = unscopedCommitLimit
+	default:
+		if n, err := strconv.Atoi(q); err == nil && n > 0 {
+			limit = min(n, maxNumericCommitLimit)
+		}
+	}
+	// One past the limit, so a list that fills it can say whether the range went on.
+	ask := 0
+	if limit > 0 {
+		ask = limit + 1
+	}
+	commits, err := repo.RecentCommits(scope, ref, ask)
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, map[string]any{"commits": commits})
+	truncated := limit > 0 && len(commits) > limit
+	if truncated {
+		commits = commits[:limit]
+	}
+	return writeJSON(w, map[string]any{"commits": commits, "truncated": truncated})
 }
 
 // readFileContent reads path from the requested side; fromWorktree reports where the content

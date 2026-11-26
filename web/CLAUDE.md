@@ -84,10 +84,12 @@ src/
   "just my uncommitted work". `effectiveUncommitted` is forced on and `TopBar` dims Committed with a
   reason. `baseOptions` offers head only while an uncommitted side shows; `changeHead` drops a base
   equal to the new head. Gated on `from === "all"`. `useReview.test.ts`, `topBar.test.tsx`.
-- **Dropping a picked `from` needs proof.** Both commit fetches pass `COMMIT_LIMIT` (50); a sha
-  missing from the refetched list is gone only when the list is shorter than the cap
-  (`pickWasRemoved`) — a longer branch slides the window on every commit. `fromOptions` appends a kept
-  pick the list lacks, or `Combobox` renders blank.
+- **The commit list is the whole branch.** Both commit fetches ask for `limit=all`, so a branch of
+  hundreds of commits lists every one — the per-commit view picks from it, and a cap made the old
+  ones unreachable. **Dropping a picked `from` or commit needs proof**: a sha missing from the
+  refetched list is gone only when the server didn't say `truncated` (`pickWasRemoved`), which it
+  can only do with no resolvable base, when the list is a whole ancestry under a ceiling.
+  `fromOptions` appends a kept pick the list lacks, or `Combobox` renders blank.
 - **The per-commit view is a third axis, `commit`** (`""` = the branch's diff, else a sha): the diff
   is that commit against its parent (`DiffOpts.commit`), files read at it (`viewRef`), and the side
   is forced to head (`effectiveUncommitted` and `baseIsHead` are false under it, so the remembered

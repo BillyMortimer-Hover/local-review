@@ -78,10 +78,12 @@ export const api = {
     return req<{ files: string[] }>(`/api/files?${p.toString()}`);
   },
 
-  commits: (repo: string, ref: string, base = "", limit = 50) => {
-    const p = new URLSearchParams({ repo, ref, limit: String(limit) });
+  // Every commit of base..ref: the per-commit view picks from this list, so none may be cut off.
+  // `truncated` is only ever set when no base resolves and the list is a whole ancestry.
+  commits: (repo: string, ref: string, base = "") => {
+    const p = new URLSearchParams({ repo, ref, limit: "all" });
     if (base) p.set("base", base);
-    return req<{ commits: Commit[] }>(`/api/commits?${p.toString()}`);
+    return req<{ commits: Commit[]; truncated?: boolean }>(`/api/commits?${p.toString()}`);
   },
 
   file: (repo: string, path: string, ref: string, side: Side = "head") => {

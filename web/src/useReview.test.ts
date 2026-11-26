@@ -161,18 +161,20 @@ test("an SSE diff ping resets a 'from' whose commit was rebased away", async () 
   await waitFor(() => expect(result.current.from).toBe("all"));
 });
 
-// The other side of that reset: the picker asks for the newest 50 commits, so on a
-// longer branch one new commit slides a still-valid pick out of the list. Treating
-// that as "rebased away" silently widened the view to the whole branch — and `diff`
-// pings are frequent, so it happened mid-review while an agent worked.
-test("an SSE refs ping keeps a 'from' that only slid out of the commit window", async () => {
+// The other side of that reset: a list the server cut short (no base resolved, so a whole
+// ancestry under its ceiling) can drop a still-valid pick off its end when a commit lands.
+// Treating that as "rebased away" silently widened the view to the whole branch.
+test("an SSE refs ping keeps a 'from' that only slid out of a truncated commit list", async () => {
   const window50 = (offset: number) =>
     Array.from({ length: 50 }, (_, i) => {
       const n = offset + i;
       return { sha: `c${n}`, shortSha: `c${n}`, subject: `s${n}`, relDate: "" };
     });
   // c1 is the oldest commit the picker offers.
-  vi.mocked(api.commits).mockResolvedValue({ commits: [...window50(2), { sha: "c1", shortSha: "c1", subject: "a", relDate: "" }] });
+  vi.mocked(api.commits).mockResolvedValue({
+    commits: [...window50(2), { sha: "c1", shortSha: "c1", subject: "a", relDate: "" }],
+    truncated: true,
+  });
   const { result } = renderHook(() => useReview());
   await waitFor(() => expect(result.current.review).not.toBeNull()); // SSE now subscribed
 
@@ -180,7 +182,7 @@ test("an SSE refs ping keeps a 'from' that only slid out of the commit window", 
   expect(result.current.from).toBe("c1");
 
   // A commit lands (a ref move): the window slides and c1 falls off the end, though it still exists.
-  vi.mocked(api.commits).mockResolvedValue({ commits: window50(2) });
+  vi.mocked(api.commits).mockResolvedValue({ commits: window50(2), truncated: true });
   const es = (globalThis as unknown as { EventSource: { instances: { onmessage: ((e: { data: string }) => void) | null }[] } }).EventSource.instances.at(-1);
   await act(async () => {
     es?.onmessage?.({ data: "refs" });
@@ -841,4 +843,28 @@ test("an SSE refs ping drops a viewed commit that was rebased away", async () =>
     es?.onmessage?.({ data: "refs" });
   });
   await waitFor(() => expect(result.current.commit).toBe(""));
+});
+
+// The list is the whole branch, however long: a commit far past the old 50-commit window is still
+// listed, still pickable, and a refetch that keeps it keeps the view on it.
+test("every commit of a long branch is listed and stays pickable", async () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({
+    sha: `s${i}`,
+    shortSha: `s${i}`,
+    subject: `c${i}`,
+    relDate: "",
+  }));
+  vi.mocked(api.commits).mockResolvedValue({ commits: many, truncated: false });
+  const { result } = renderHook(() => useReview());
+  await waitFor(() => expect(result.current.commits.length).toBe(300));
+  expect(vi.mocked(api.commits).mock.calls.at(-1)?.length).toBe(3); // repo, head, base: no cap passed
+  expect(result.current.commitsTruncated).toBe(false);
+  expect(result.current.fromOptions.length).toBe(301);
+
+  act(() => result.current.changeCommit("s299"));
+  const es = (globalThis as unknown as { EventSource: { instances: { onmessage: ((e: { data: string }) => void) | null }[] } }).EventSource.instances.at(-1);
+  await act(async () => {
+    es?.onmessage?.({ data: "refs" });
+  });
+  expect(result.current.commit).toBe("s299");
 });

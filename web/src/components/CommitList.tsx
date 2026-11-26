@@ -10,7 +10,7 @@ interface Props {
   onSelect: (sha: string) => void;
   // Open comments written on each commit's own diff, by sha.
   commentCounts: Map<string, number>;
-  // The list is the newest COMMIT_LIMIT; a full one says older commits exist it can't show.
+  // The server stopped short of the range: no base resolved, so the list is an ancestry under its ceiling.
   truncated: boolean;
   open: boolean;
   onToggle: () => void;
@@ -89,7 +89,8 @@ export function CommitList({
           )}
           {truncated && (
             <div className="commits-empty muted">
-              Only the newest {commits.length} are listed.
+              No base branch resolved, so this is the branch's whole history — only the newest{" "}
+              {commits.length} are listed. Pick a base to list just the branch's own commits.
             </div>
           )}
         </div>

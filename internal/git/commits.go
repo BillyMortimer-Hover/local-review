@@ -13,17 +13,22 @@ type Commit struct {
 	RelDate  string `json:"relDate"`
 }
 
-// RecentCommits lists up to limit commits of base..ref, newest first; an empty base lists ref's full ancestry.
+// RecentCommits lists up to limit commits of base..ref, newest first (limit <= 0: all of them);
+// an empty base lists ref's full ancestry.
 func (r *Repo) RecentCommits(base, ref string, limit int) ([]Commit, error) {
 	rangeArg := ref
 	if base != "" {
 		rangeArg = base + ".." + ref
 	}
-	out, err := r.run("log", rangeArg, "-n", strconv.Itoa(limit), "--format=%H%x1f%h%x1f%s%x1f%cr")
+	args := []string{"log", rangeArg, "--format=%H%x1f%h%x1f%s%x1f%cr"}
+	if limit > 0 {
+		args = append(args, "-n", strconv.Itoa(limit))
+	}
+	out, err := r.run(args...)
 	if err != nil {
 		return nil, err
 	}
-	var commits []Commit
+	commits := []Commit{}
 	sc := bufio.NewScanner(strings.NewReader(out))
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for sc.Scan() {

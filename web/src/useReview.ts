@@ -27,14 +27,11 @@ function branchHint(b: Branch, role: string | false): string | undefined {
   return [role || "", rel].filter(Boolean).join(" · ") || undefined;
 }
 
-// How many of base..head's commits the "from" picker asks for; both callers pass it explicitly.
-const COMMIT_LIMIT = 50;
-
-// A picked `from` (or viewed commit) that was rebased away would 400 the next diff, so drop it — but the list holds
-// only the newest COMMIT_LIMIT commits, so absence proves removal only when the list is shorter than the cap.
-// `none` is the pick's "nothing picked" value: "all" for from, "" for the viewed commit.
-function pickWasRemoved(pick: string, none: string, list: Commit[]): boolean {
-  return pick !== none && list.length < COMMIT_LIMIT && !list.some((c) => c.sha === pick);
+// A picked `from` (or viewed commit) that was rebased away would 400 the next diff, so drop it — but only when the
+// list is the whole range: a truncated one (no base resolved, so a whole ancestry under the server's ceiling) can
+// leave out a pick that still exists. `none` is the pick's "nothing picked" value: "all" for from, "" for the commit.
+function pickWasRemoved(pick: string, none: string, list: Commit[], truncated: boolean): boolean {
+  return pick !== none && !truncated && !list.some((c) => c.sha === pick);
 }
 
 function keepIfSameSet(prev: Set<string>, next: string[]): Set<string> {
@@ -65,6 +62,8 @@ export function useReview() {
   const [uncommitted, setUncommitted] = useState(false);
   const [unstaged, setUnstaged] = useState(true);
   const [commits, setCommits] = useState<Commit[]>([]);
+  // The server stopped the list short of the range (only possible with no resolvable base).
+  const [commitsTruncated, setCommitsTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Bumped on each load; in-flight responses check it so a stale selection's response can't land.
@@ -180,9 +179,11 @@ export function useReview() {
     if (!repo || !head) return;
     let cancelled = false;
     api
-      .commits(repo, head, base, COMMIT_LIMIT)
+      .commits(repo, head, base)
       .then((r) => {
-        if (!cancelled) setCommits(r.commits ?? []);
+        if (cancelled) return;
+        setCommits(r.commits ?? []);
+        setCommitsTruncated(!!r.truncated);
       })
       .catch(() => {});
     return () => {
@@ -264,12 +265,12 @@ export function useReview() {
       const branchesP = withRefs && p.repo ? api.branches(p.repo).catch(() => null) : Promise.resolve(null);
       const commitsP =
         withRefs && p.repo && p.head
-          ? api.commits(p.repo, p.head, p.base, COMMIT_LIMIT).catch(() => null)
+          ? api.commits(p.repo, p.head, p.base).catch(() => null)
           : Promise.resolve(null);
       let rev: Review | null = null;
       let d: DiffResponse | null = null;
       let br: { branches: Branch[] } | null = null;
-      let cm: { commits: Commit[] } | null = null;
+      let cm: { commits: Commit[]; truncated?: boolean } | null = null;
       try {
         [rev, d, br, cm] = await Promise.all([revP, diffP, branchesP, commitsP]);
       } catch {
@@ -289,10 +290,12 @@ export function useReview() {
           if (br) setBranches((prev) => keepIfSame(prev, br.branches ?? []));
           if (cm) {
             const list = cm.commits ?? [];
+            const cut = !!cm.truncated;
             setCommits((prev) => keepIfSame(prev, list));
+            setCommitsTruncated(cut);
             // A rebased-away pick would 400 the next diff; reset only when the list proves it (see pickWasRemoved).
-            setFrom((cur) => (pickWasRemoved(cur, "all", list) ? "all" : cur));
-            setCommit((cur) => (pickWasRemoved(cur, "", list) ? "" : cur));
+            setFrom((cur) => (pickWasRemoved(cur, "all", list, cut) ? "all" : cur));
+            setCommit((cur) => (pickWasRemoved(cur, "", list, cut) ? "" : cur));
           }
         }
       }
@@ -542,7 +545,7 @@ export function useReview() {
         rail: true,
       })),
     ];
-    // A pick that slid out of the COMMIT_LIMIT window keeps its view (see pickWasRemoved), and Combobox blanks a
+    // A pick a truncated list doesn't hold keeps its view (see pickWasRemoved), and Combobox blanks a
     // value missing from its options — so append it, last, since it's older than every commit listed.
     if (from !== "all" && !commits.some((c) => c.sha === from)) {
       opts.push({ value: from, label: from.slice(0, 7), hint: "picked earlier", rail: true });
@@ -574,8 +577,7 @@ export function useReview() {
     commit,
     changeCommit,
     commits,
-    // The commit list is the newest COMMIT_LIMIT; a full one may have older commits it can't show.
-    commitsTruncated: commits.length >= COMMIT_LIMIT,
+    commitsTruncated,
     viewRef,
     // What decides whether the from picker has a choice to offer (TopBar disables it under two).
     commitCount: commits.length,

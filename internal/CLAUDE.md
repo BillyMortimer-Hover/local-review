@@ -104,7 +104,9 @@ export/export.go        review → canonical markdown
   parent via `rev-list --parents -n 1`, which is what tells a root commit (→ `EmptyTreeSHA`) from an
   unresolvable ref. `uncommitted` → working tree (`unstaged`, includes untracked) or index
   (`--cached`, staged only). The response `base` is the resolved before ref. `GET /api/commits` is
-  `git log base..head`.
+  `git log base..head`: `limit` is a count (default 50, for an agent naming none) or `all`, which the
+  browser sends — unbounded over base..head, `unscopedCommitLimit` over a whole ancestry when no base
+  resolves. It asks git for one past the limit, so `truncated` says the range went on.
 - **`/api/diff?commit=<sha>` is the per-commit view**: `ParentSHA(commit)` → commit, both resolved,
   overriding `from`/`uncommitted`; the response `head` is the commit's sha, which the browser then
   passes as `ref` to `/api/file`/`/api/blob`. `commit_view_test.go`.
