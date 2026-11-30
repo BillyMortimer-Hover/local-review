@@ -1932,6 +1932,32 @@ textarea:focus-visible {
 .gutter.row-comment-active {
   border-left: 3px solid var(--accent);
 }
+/* Holds the table and the one open-in-editor button the hovered row borrows (DiffView). */
+.diff-wrap {
+  position: relative;
+}
+.open-in-editor {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  visibility: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* One diff line tall, so it sits on the row it was moved to. */
+  height: calc(var(--font-size-mono) * 1.52);
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--muted);
+  cursor: pointer;
+}
+.open-in-editor:hover,
+.open-in-editor:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
 .diff-split {
   table-layout: fixed;
 }

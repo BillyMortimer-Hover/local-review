@@ -106,6 +106,14 @@ export const api = {
 
   resetReview: (id: number) => req<void>(`/api/reviews/${id}/reset`, { method: "POST" }),
 
+  // Opens the working-tree copy of a file in the reviewer's editor (VS Code). The line is the one
+  // read on `side` at `ref`; the server maps it onto the working tree and says where it landed.
+  openInEditor: (o: { repo: string; path: string; line: number; side: Side; ref: string }) =>
+    req<{ path: string; line: number; exact: boolean }>("/api/open-in-editor", {
+      method: "POST",
+      body: JSON.stringify(o),
+    }),
+
   addComment: (
     reviewId: number,
     c: {

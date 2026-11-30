@@ -4,6 +4,7 @@ package api
 import (
 	"net/http"
 
+	"local-review/internal/editor"
 	"local-review/internal/git"
 	"local-review/internal/review"
 	"local-review/internal/store"
@@ -18,6 +19,10 @@ type Server struct {
 	// One cache for the whole process: the poller re-reads a review every 1.5s, and the
 	// diffs a re-anchor needs are the same ones every time until head moves.
 	diffs *review.DiffCache
+	// EditorCommand is -editor: the command that opens a file at a line, "" to look for VS Code.
+	EditorCommand string
+	// openEditor is editor.Open, swapped out by tests that must not launch anything.
+	openEditor func(cmd, folder, file string, line int) error
 }
 
 func New(root string, st *store.Store) *Server {
@@ -28,6 +33,8 @@ func New(root string, st *store.Store) *Server {
 		hub:   h,
 		watch: newWatchRegistry(h),
 		diffs: review.NewDiffCache(),
+
+		openEditor: editor.Open,
 	}
 }
 
@@ -61,6 +68,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/commits", handle(s.handleCommits))
 	mux.HandleFunc("GET /api/file", handle(s.handleFile))
 	mux.HandleFunc("GET /api/blob", handle(s.handleBlob))
+	mux.HandleFunc("POST /api/open-in-editor", handle(s.handleOpenInEditor))
 
 	mux.HandleFunc("POST /api/reviews", handle(s.handleCreateReview))
 	mux.HandleFunc("GET /api/reviews/{id}", handle(s.handleGetReview))

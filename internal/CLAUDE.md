@@ -11,6 +11,7 @@ git/branches.go         ListBranches, MainBranch, and the picker order (sortBran
 git/refs.go             MergeBase (ErrNoMergeBase), ResolveSHA, ParentSHA, EmptyTreeSHA
 git/content.go          file content per side (ref / index / worktree), BatchObjects, ListFiles, ErrNotFound
 git/commits.go          RecentCommits
+git/worktreeline.go     WorktreeLine (a line at a ref or the index → the working tree's copy), WorktreePath
 git/diff.go             Diff / DiffFile / DiffWorktree / DiffStaged + the diff parser
 git/linemap.go          MapOldLine, HunksOldExtent — an old-side line through the hunks
 git/fingerprint.go      RefsFingerprint + WorktreeFingerprint (the poller's two change signals)
@@ -43,6 +44,8 @@ review/snippet.go       the text-matching fallback, and CaptureSnippet
 review/content.go       ReadSide / SideLabel (the one side → git-read map) + the per-read content cache
 review/reviewed.go      FingerprintFiles + the reviewed-mark re-hash
 export/export.go        review → canonical markdown
+editor/editor.go        Find (-editor, `code` on PATH, a WSL Windows install) + Open (`code <repo> --goto <file>:<line>`)
+api/handlers_editor.go  POST /api/open-in-editor
 ```
 
 ## Conventions
@@ -128,6 +131,23 @@ export/export.go        review → canonical markdown
   (`Gherkin`, `C++`); mapping it to a Shiki grammar is the frontend's (`langMap.ts`). A `check-attr`
   failure leaves the pattern answers standing rather than failing the diff — the fields only decide
   whether a card starts collapsed and how it is coloured.
+
+## Opening a line in the editor
+
+`POST /api/open-in-editor` (`{repo, path, line, side, ref}`) opens the **working-tree** file in VS
+Code, since that is what an editor edits and the only copy language servers analyse as part of the
+project. The line is read on `side` at `ref`, so it is first mapped onto the working tree
+(`git.WorktreeLine`: `git diff <ref> -- <path>`, or the index with no ref, through `MapOldLine`); a
+line the working tree deleted opens where its replacement starts and the response says
+`exact: false`. A file missing from disk is 404; no editor found is 501, with a message naming
+`-editor`. `editor.Find` runs per request — the configured command, `code` on `PATH`, then under WSL
+the Windows install's `bin/code` (WSL is often run without the Windows `PATH`, and that script opens a
+Linux path in VS Code's WSL remote). The command gets the repo folder before `--goto`, so VS Code
+focuses or opens the project's window rather than a loose file; both paths are absolute, so neither
+reads as a flag. `Open` starts it and reaps it in a goroutine without waiting: the CLI can stay up
+while VS Code starts. `Server.openEditor` is the seam tests replace — nothing under test may launch
+an editor. It is a write, so `WithSameOrigin` guards it like any other. `open_in_editor_test.go`,
+`editor_test.go`.
 
 ## Reads that must not fail loudly or wrongly
 

@@ -622,6 +622,7 @@ export default function App() {
                         expandComment={commentSignal(expandComment, fileComments)}
                         showFullSignal={pathSignal(showFullSignal, path)}
                         activeComment={commentSignal(activeComment, fileComments)}
+                        onError={setError}
                       />
                     </LazyFile>
                   );

@@ -18,7 +18,7 @@ bun scripts/compilercheck.ts --check  # the React Compiler still compiles every 
 bun install --cwd web
 bun run --cwd web build               # → web/dist (must precede go build)
 go build -o local-review .
-./local-review -root <repo|folder>    # http://127.0.0.1:7777; -port -data-dir -no-open -retention-days
+./local-review -root <repo|folder>    # http://127.0.0.1:7777; -port -data-dir -no-open -retention-days -editor
 
 ./local-review -root <folder> -no-open && bun run --cwd web dev   # hot reload on :5173, /api proxied to :7777
 bun scripts/screenshot.ts             # regenerate docs/screenshot.png (--no-build, --keep)
@@ -65,9 +65,9 @@ minor or major is a PR that edits that one line; the next release is then `.0`.
 ```
 main.go                 server: embeds web/dist, DB path, draft pruning, error logging → same-origin guard,
                         graceful shutdown, opens the browser
-internal/               Go backend, six packages (see internal/CLAUDE.md): git (shells out), store (SQLite),
+internal/               Go backend, seven packages (see internal/CLAUDE.md): git (shells out), store (SQLite),
                         workspace (the root boundary, one repo or a folder of them), review (derived anchor + reviewed state), api (HTTP),
-                        export (markdown)
+                        export (markdown), editor (opens a file at a line in VS Code)
 web/                    React frontend, built with bun + Vite into web/dist (see web/CLAUDE.md)
 scripts/screenshot.ts   fixture repo → seeded review → headless capture of docs/screenshot.png
 scripts/fontfeatures.ts WOFF2 → GSUB/name → web/src/fontFeatures.ts; CI runs it with --check

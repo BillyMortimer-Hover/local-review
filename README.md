@@ -54,6 +54,9 @@ One binary: Go backend with the React frontend embedded. Nothing to install but 
   set to your taste, expandable context between hunks, rendered markdown and mermaid, image previews, generated files
   (lockfiles, `dist/`, snapshots) folded shut so they stop drowning the real changes, and
   lazy rendering so a huge branch stays responsive.
+- **Open in your editor.** Hover a line and click the icon at the diff's right edge to
+  open the file at that line in VS Code, for its linting, go-to-definition and the rest. A
+  line read on a commit or another branch is mapped onto the copy on disk first.
 - **Keyboard-driven.** `j`/`k` between files, `n`/`p` between comments, `v` to mark
   reviewed and jump to the next unread, `/` to search files, `?` for the rest.
 
@@ -202,6 +205,7 @@ still post replies. Either way, replies appear live in the UI.
 | `-data-dir` | `~/.local-review` | Directory for the SQLite DB |
 | `-retention-days` | `30` | Prune draft reviews older than this on startup |
 | `-no-open` | `false` | Don't auto-open the browser |
+| `-editor` | | Command that opens a file at a line (`code`, or a path to it). By default `code` on `PATH`, then, under WSL, the Windows install of VS Code |
 | `-version` | | Print the version and exit |
 
 ## How it works

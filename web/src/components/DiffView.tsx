@@ -26,6 +26,7 @@ import { CommentComposer } from "./CommentComposer";
 import { CommentThread, type CommentActions } from "./CommentThread";
 import { FileComments } from "./FileComments";
 import { FileHeader } from "./FileHeader";
+import { IconOpenExternal } from "./icons";
 import { MarkdownView } from "./MarkdownView";
 import { MediaView } from "./MediaView";
 
@@ -63,6 +64,9 @@ interface Props {
   expandComment: { id: number; n: number } | null;
   showFullSignal: { path: string; n: number } | null;
   activeComment: number | null;
+  // Reports a failed open-in-editor (no editor found, the file isn't on disk). Must keep its
+  // identity, like every prop here: App passes its error setter.
+  onError?: (message: string) => void;
 }
 
 // Past this a file renders plain. Tokenizing runs in slices that yield to the browser (highlight.ts),
@@ -113,6 +117,7 @@ export const DiffView = memo(function DiffView({
   expandComment,
   showFullSignal,
   activeComment,
+  onError,
 }: Props) {
   const changedLines = useMemo(() => changedLineCount(file), [file]);
   const stat = useMemo(() => fileStat(file), [file]);
@@ -138,6 +143,8 @@ export const DiffView = memo(function DiffView({
   const [substituted, setSubstituted] = useState(false);
 
   const path = file.newPath || file.oldPath;
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const openBtnRef = useRef<HTMLButtonElement>(null);
   const draftRanges = useLineDraftRanges(path);
 
   useEffect(
@@ -499,6 +506,7 @@ export const DiffView = memo(function DiffView({
     return (
       <tr
         key={r.key}
+        data-line={r.newLine}
         className={`row-${kind}${p.selected ? " row-selected" : ""}${
           p.commented ? " row-commented" : ""
         }${p.active ? " row-comment-active" : ""}`}
@@ -569,7 +577,7 @@ export const DiffView = memo(function DiffView({
       else {
         maxLine = Math.max(maxLine, left?.row.oldLine ?? 0, right?.row.newLine ?? 0);
         body.push(
-          <tr key={r.key}>
+          <tr key={r.key} data-line={right?.row.newLine}>
             {splitHalf(left, "old")}
             {splitHalf(right, "new")}
           </tr>
@@ -593,6 +601,40 @@ export const DiffView = memo(function DiffView({
   }
   for (const range of plan.trailingComposers) body.push(composerRow(range));
   const gutterWidth = `max(42px, calc(${String(maxLine).length}ch + 24px))`;
+
+  // One open-in-editor button per card, moved to whichever line row the pointer is over rather than
+  // one per row: a button in each of a 50,000-line file's rows is a lot of DOM for a hover affordance,
+  // and React state per hover would redraw the whole table. Rows with a new-side line carry it as
+  // `data-line`; a deleted line has none to open at, and neither does a thread or composer row.
+  function showOpenButton(e: ReactMouseEvent<HTMLDivElement>) {
+    const btn = openBtnRef.current;
+    const wrap = tableWrapRef.current;
+    if (!btn || !wrap || btn.contains(e.target as Node)) return;
+    const row = (e.target as Element).closest<HTMLTableRowElement>("tr[data-line]");
+    if (!row || !wrap.contains(row)) {
+      btn.style.visibility = "";
+      return;
+    }
+    const line = row.dataset.line ?? "";
+    btn.style.top = `${row.getBoundingClientRect().top - wrap.getBoundingClientRect().top}px`;
+    btn.style.visibility = "visible";
+    btn.dataset.line = line;
+    btn.title = `Open ${path} at line ${line} in VS Code`;
+  }
+
+  function hideOpenButton() {
+    if (openBtnRef.current) openBtnRef.current.style.visibility = "";
+  }
+
+  async function openInEditor() {
+    const line = Number(openBtnRef.current?.dataset.line ?? 0);
+    if (!line) return;
+    try {
+      await api.openInEditor({ repo, path, line, side, ref: headRef });
+    } catch (e) {
+      onError?.(`Couldn't open ${path} in the editor: ${(e as Error).message}`);
+    }
+  }
 
   function pinSelectionHalf(e: ReactMouseEvent<HTMLTableElement>) {
     const cell = (e.target as Element).closest("td");
@@ -701,20 +743,35 @@ export const DiffView = memo(function DiffView({
             )
           ) : (
             <>
-              <table
-                className={`diff${split ? " diff-split" : ""}`}
-                onMouseDown={split ? pinSelectionHalf : undefined}
+              <div
+                className="diff-wrap"
+                ref={tableWrapRef}
+                onMouseOver={showOpenButton}
+                onMouseLeave={hideOpenButton}
               >
-                {split && (
-                  <colgroup>
-                    <col style={{ width: gutterWidth }} />
-                    <col />
-                    <col style={{ width: gutterWidth }} />
-                    <col />
-                  </colgroup>
-                )}
-                <tbody>{body}</tbody>
-              </table>
+                <table
+                  className={`diff${split ? " diff-split" : ""}`}
+                  onMouseDown={split ? pinSelectionHalf : undefined}
+                >
+                  {split && (
+                    <colgroup>
+                      <col style={{ width: gutterWidth }} />
+                      <col />
+                      <col style={{ width: gutterWidth }} />
+                      <col />
+                    </colgroup>
+                  )}
+                  <tbody>{body}</tbody>
+                </table>
+                <button
+                  ref={openBtnRef}
+                  className="open-in-editor"
+                  onClick={openInEditor}
+                  aria-label="Open this line in VS Code"
+                >
+                  <IconOpenExternal />
+                </button>
+              </div>
               {/* File-level comments: a deleted file has no new-side line to click. */}
               <FileComments
                 path={path}

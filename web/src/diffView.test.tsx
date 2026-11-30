@@ -14,7 +14,7 @@ vi.mock("./api", () => ({
       super(m);
     }
   },
-  api: { file: vi.fn() },
+  api: { file: vi.fn(), openInEditor: vi.fn() },
 }));
 // No grammar: rows render raw text, so assertions read the DOM directly.
 // highlightBlocks is stubbed too, since a rendered comment thread runs its body
@@ -626,4 +626,35 @@ test("an untracked file too large to diff says so and never fetches its content"
   expect(screen.queryByRole("button", { name: /rendered/i })).toBeNull();
   await new Promise((r) => setTimeout(r, 0));
   expect(vi.mocked(api.file)).not.toHaveBeenCalled();
+});
+
+// One button per card, lent to the hovered row: it opens the line it was last moved to, at the
+// side and ref the card reads, and a deleted line (no new-side number) never gets it.
+test("hovering a line offers to open it in the editor, at the side and ref the card shows", async () => {
+  vi.mocked(api.file).mockResolvedValue(content(numbered(100)));
+  vi.mocked(api.openInEditor).mockResolvedValue({ path: "a.txt", line: 60, exact: true });
+  const onError = vi.fn();
+
+  const { container } = render(
+    <DiffView {...props} file={modifiedAt(60)} headRef="c0ffee" side="head" onError={onError} />
+  );
+  await waitFor(() => expect(container.querySelector(".row-add")).toBeTruthy());
+  const btn = screen.getByLabelText("Open this line in VS Code") as HTMLButtonElement;
+  expect(btn.style.visibility).toBe("");
+
+  fireEvent.mouseOver(container.querySelector(".row-del td.line-content")!);
+  expect(btn.style.visibility).toBe(""); // a deleted line has nowhere to open
+
+  fireEvent.mouseOver(container.querySelector(".row-add td.line-content")!);
+  expect(btn.style.visibility).toBe("visible");
+  expect(btn.title).toContain("line 60");
+  fireEvent.click(btn);
+  expect(api.openInEditor).toHaveBeenCalledWith({ repo: "A", path: "a.txt", line: 60, side: "head", ref: "c0ffee" });
+
+  vi.mocked(api.openInEditor).mockRejectedValue(new Error("no editor found"));
+  fireEvent.click(btn);
+  await waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't open a.txt in the editor: no editor found"));
+
+  fireEvent.mouseLeave(container.querySelector(".diff-wrap")!);
+  expect(btn.style.visibility).toBe("");
 });

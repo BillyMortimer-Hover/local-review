@@ -40,6 +40,7 @@ func main() {
 		noOpen      = flag.Bool("no-open", false, "do not open the browser on start")
 		dataDir     = flag.String("data-dir", "", "directory for local-review's data (SQLite DB); defaults to ~/.local-review")
 		showVersion = flag.Bool("version", false, "print the version and exit")
+		editorCmd   = flag.String("editor", "", "command that opens a file at a line (VS Code's `code`, or a path to it); defaults to `code` on PATH, then a Windows install of VS Code under WSL")
 	)
 	flag.Parse()
 
@@ -76,7 +77,9 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	api.New(absRoot, st).Routes(mux)
+	server := api.New(absRoot, st)
+	server.EditorCommand = *editorCmd
+	server.Routes(mux)
 	mountStatic(mux)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)

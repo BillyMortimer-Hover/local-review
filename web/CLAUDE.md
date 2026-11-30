@@ -224,6 +224,13 @@ src/
   started in (`data-select-half` → `user-select: none` on the other), or a copy interleaves old and
   new text cell by cell.
   `diffRows.test.ts`, `diffView.test.tsx`.
+- **Open in editor is one button per card, lent to the hovered row.** Line rows carry their new-side
+  line as `data-line` (a split row takes its right half's); `.diff-wrap`'s delegated `mouseover`
+  moves the button to the row by writing its `style.top`/`visibility`/`data-line` directly — no
+  React state, so a hover never redraws the table, and no per-row button in a 50k-line file. A
+  deleted line, thread or composer row has no `data-line` and hides it. The click posts
+  `{repo, path, line, side, ref: headRef}` and the server maps the line onto the working tree; a
+  failure goes to `onError` (App's `setError`, identity-stable for the memo). `diffView.test.tsx`.
 - `hunkGaps.ts` derives the hidden regions from the `@@` headers, not the hunk lines (a pure deletion
   has none); one unparseable header yields no gaps at all. Each gap carries `delta`
   (`oldLine = newLine + delta`). git writes a zero-length side as the line **before** the change.
