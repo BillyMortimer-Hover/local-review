@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"local-review/internal/api"
+	"local-review/internal/editor"
 	"local-review/internal/git"
 	"local-review/internal/store"
 )
@@ -40,13 +41,19 @@ func main() {
 		noOpen      = flag.Bool("no-open", false, "do not open the browser on start")
 		dataDir     = flag.String("data-dir", "", "directory for local-review's data (SQLite DB); defaults to ~/.local-review")
 		showVersion = flag.Bool("version", false, "print the version and exit")
-		editorCmd   = flag.String("editor", "", "command that opens a file at a line (VS Code's `code`, or a path to it); defaults to `code` on PATH, then a Windows install of VS Code under WSL")
+		editorWin   = flag.String("editor-window", "reuse", "where -editor opens a file: reuse (a VS Code window already open, preferring one holding the file) or project (the repository folder's own window, opened if need be)")
+		editorCmd   = flag.String("editor", "", "`command` that opens a file at a line (VS Code's code CLI, or a path to it); defaults to code on PATH, then a Windows install of VS Code under WSL")
 	)
 	flag.Parse()
 
 	if *showVersion {
 		fmt.Println("local-review", version)
 		return
+	}
+
+	editorWindow, err := editor.ParseWindow(*editorWin)
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	absRoot, err := filepath.Abs(*rootPath)
@@ -79,6 +86,7 @@ func main() {
 	mux := http.NewServeMux()
 	server := api.New(absRoot, st)
 	server.EditorCommand = *editorCmd
+	server.EditorWindow = editorWindow
 	server.Routes(mux)
 	mountStatic(mux)
 

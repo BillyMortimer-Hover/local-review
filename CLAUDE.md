@@ -18,7 +18,7 @@ bun scripts/compilercheck.ts --check  # the React Compiler still compiles every 
 bun install --cwd web
 bun run --cwd web build               # → web/dist (must precede go build)
 go build -o local-review .
-./local-review -root <repo|folder>    # http://127.0.0.1:7777; -port -data-dir -no-open -retention-days -editor
+./local-review -root <repo|folder>    # http://127.0.0.1:7777; -port -data-dir -no-open -retention-days -editor -editor-window
 
 ./local-review -root <folder> -no-open && bun run --cwd web dev   # hot reload on :5173, /api proxied to :7777
 bun scripts/screenshot.ts             # regenerate docs/screenshot.png (--no-build, --keep)

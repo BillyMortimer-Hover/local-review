@@ -44,7 +44,7 @@ review/snippet.go       the text-matching fallback, and CaptureSnippet
 review/content.go       ReadSide / SideLabel (the one side → git-read map) + the per-read content cache
 review/reviewed.go      FingerprintFiles + the reviewed-mark re-hash
 export/export.go        review → canonical markdown
-editor/editor.go        Find (-editor, `code` on PATH, a WSL Windows install) + Open (`code <repo> --goto <file>:<line>`)
+editor/editor.go        Find (-editor, `code` on PATH, a WSL Windows install) + Open (`code -r|<repo> --goto <file>:<line>`)
 api/handlers_editor.go  POST /api/open-in-editor
 ```
 
@@ -142,9 +142,13 @@ line the working tree deleted opens where its replacement starts and the respons
 `exact: false`. A file missing from disk is 404; no editor found is 501, with a message naming
 `-editor`. `editor.Find` runs per request — the configured command, `code` on `PATH`, then under WSL
 the Windows install's `bin/code` (WSL is often run without the Windows `PATH`, and that script opens a
-Linux path in VS Code's WSL remote). The command gets the repo folder before `--goto`, so VS Code
-focuses or opens the project's window rather than a loose file; both paths are absolute, so neither
-reads as a flag. `Open` starts it and reaps it in a goroutine without waiting: the CLI can stay up
+Linux path in VS Code's WSL remote). Which window is `-editor-window` (`editor.Window`): `reuse`, the
+default, sends `--reuse-window`, so VS Code picks an open window whose folder holds the file (a parent
+folder or multi-root workspace counts), else the last used — a new window only when none is open, or
+under WSL only non-WSL ones are. `project` sends the repo folder instead, focusing the window with
+exactly that folder or opening one, which guarantees the project's language servers see the file as
+part of it at the cost of a window per repo. Both paths are absolute, so neither reads as a flag;
+an unknown mode is fatal at startup. `Open` starts it and reaps it in a goroutine without waiting: the CLI can stay up
 while VS Code starts. `Server.openEditor` is the seam tests replace — nothing under test may launch
 an editor. It is a write, so `WithSameOrigin` guards it like any other. `open_in_editor_test.go`,
 `editor_test.go`.

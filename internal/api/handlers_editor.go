@@ -78,7 +78,11 @@ func (s *Server) handleOpenInEditor(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return &statusError{http.StatusNotImplemented, err}
 	}
-	if err := s.openEditor(cmd, repo.Path, file, line); err != nil {
+	window := s.EditorWindow
+	if window == "" {
+		window = editor.WindowReuse
+	}
+	if err := s.openEditor(cmd, window, repo.Path, file, line); err != nil {
 		return err
 	}
 	return writeJSON(w, openInEditorResp{Path: req.Path, Line: line, Exact: exact})

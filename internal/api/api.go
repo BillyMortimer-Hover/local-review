@@ -21,8 +21,11 @@ type Server struct {
 	diffs *review.DiffCache
 	// EditorCommand is -editor: the command that opens a file at a line, "" to look for VS Code.
 	EditorCommand string
+	// EditorWindow is -editor-window: reuse an open VS Code window (the zero value), or open the
+	// repository's own.
+	EditorWindow editor.Window
 	// openEditor is editor.Open, swapped out by tests that must not launch anything.
-	openEditor func(cmd, folder, file string, line int) error
+	openEditor func(cmd string, w editor.Window, folder, file string, line int) error
 }
 
 func New(root string, st *store.Store) *Server {

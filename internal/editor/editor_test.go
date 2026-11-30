@@ -10,11 +10,31 @@ import (
 )
 
 func TestArgs(t *testing.T) {
-	if got := Args("/r", "/r/f.go", 12); !slices.Equal(got, []string{"/r", "--goto", "/r/f.go:12"}) {
-		t.Errorf("Args = %v", got)
+	cases := []struct {
+		w    Window
+		line int
+		want []string
+	}{
+		{WindowReuse, 12, []string{"--reuse-window", "--goto", "/r/f.go:12"}},
+		{WindowReuse, 0, []string{"--reuse-window", "--goto", "/r/f.go"}},
+		{WindowProject, 12, []string{"/r", "--goto", "/r/f.go:12"}},
+		{WindowProject, 0, []string{"/r", "--goto", "/r/f.go"}},
 	}
-	if got := Args("/r", "/r/f.go", 0); !slices.Equal(got, []string{"/r", "--goto", "/r/f.go"}) {
-		t.Errorf("Args without a line = %v", got)
+	for _, c := range cases {
+		if got := Args(c.w, "/r", "/r/f.go", c.line); !slices.Equal(got, c.want) {
+			t.Errorf("Args(%s, L%d) = %v, want %v", c.w, c.line, got, c.want)
+		}
+	}
+}
+
+func TestParseWindow(t *testing.T) {
+	for in, want := range map[string]Window{"": WindowReuse, "reuse": WindowReuse, "project": WindowProject} {
+		if got, err := ParseWindow(in); err != nil || got != want {
+			t.Errorf("ParseWindow(%q) = %q, %v, want %q", in, got, err, want)
+		}
+	}
+	if _, err := ParseWindow("new"); err == nil {
+		t.Error("ParseWindow accepted an unknown mode")
 	}
 }
 
@@ -36,7 +56,7 @@ func TestOpenRunsTheCommand(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Open(script, dir, dir+"/main.c", 7); err != nil {
+	if err := Open(script, WindowProject, dir, dir+"/main.c", 7); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -57,7 +77,7 @@ func TestOpenRunsTheCommand(t *testing.T) {
 }
 
 func TestOpenReportsACommandThatCannotStart(t *testing.T) {
-	err := Open(filepath.Join(t.TempDir(), "missing"), t.TempDir(), "/x", 1)
+	err := Open(filepath.Join(t.TempDir(), "missing"), WindowReuse, t.TempDir(), "/x", 1)
 	if err == nil || !strings.Contains(err.Error(), "start") {
 		t.Errorf("Open of a missing command: %v", err)
 	}

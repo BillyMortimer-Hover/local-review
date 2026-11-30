@@ -5,11 +5,16 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+
+	"local-review/internal/editor"
 )
 
 type opened struct {
-	cmd, folder, file string
-	line              int
+	cmd    string
+	window editor.Window
+	folder string
+	file   string
+	line   int
 }
 
 // A branch commit that pushes f.txt down a line, and a working tree that pushes it down another and
@@ -26,8 +31,8 @@ func editorFixture(t *testing.T) (r *testRepo, s *Server, feature string, got *[
 	s = r.server()
 	s.EditorCommand = "/bin/true"
 	got = &[]opened{}
-	s.openEditor = func(cmd, folder, file string, line int) error {
-		*got = append(*got, opened{cmd, folder, file, line})
+	s.openEditor = func(cmd string, w editor.Window, folder, file string, line int) error {
+		*got = append(*got, opened{cmd, w, folder, file, line})
 		return nil
 	}
 	return r, s, feature, got
@@ -73,6 +78,15 @@ func TestOpenInEditorMapsTheLineOntoTheWorkingTree(t *testing.T) {
 	last := (*got)[0]
 	if last.cmd != "/bin/true" || last.folder != dir || last.file != filepath.Join(dir, "f.txt") {
 		t.Errorf("editor opened %+v, want /bin/true on %s/f.txt in %s", last, dir, dir)
+	}
+	// Unconfigured, an open window is reused; -editor-window project is passed through.
+	if last.window != editor.WindowReuse {
+		t.Errorf("default window = %q, want %q", last.window, editor.WindowReuse)
+	}
+	s.EditorWindow = editor.WindowProject
+	postJSON(t, s.handleOpenInEditor, 0, map[string]any{"repo": r.name, "path": "f.txt", "line": 1, "side": "worktree"})
+	if w := (*got)[len(*got)-1].window; w != editor.WindowProject {
+		t.Errorf("configured window = %q, want %q", w, editor.WindowProject)
 	}
 }
 
