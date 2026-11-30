@@ -6,6 +6,7 @@ export const LS = {
   rightWidth: "lr.rightWidth",
   leftOpen: "lr.leftOpen",
   commitsOpen: "lr.commitsOpen",
+  commitBodyOpen: "lr.commitBodyOpen",
   rightOpen: "lr.rightOpen",
   baseByRepo: "lr.baseByRepo",
   diffViewByRepo: "lr.diffViewByRepo",

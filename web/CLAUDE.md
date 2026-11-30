@@ -107,7 +107,8 @@ src/
   collapsed. `,`/`.` step the list as it reads (All, newest … oldest). The list is sized in rows
   (`--commit-row-h`, line heights pinned) to show All, four commits and half the next at any font
   size; `CommitHeader` puts the commit's `body` under its row as pre-wrapped plain text, with its own
-  scroller past a dozen lines. `commitList.test.tsx`.
+  scroller past a dozen lines; when there is one the tagline (everything left of the buttons) is the
+  button that folds it, remembered globally (`lr.commitBodyOpen`) so stepping commits keeps the choice. `commitList.test.tsx`.
 - `branchesLoaded` tells "still loading" from "a repo with no commits". Branches are normalized from
   `null` at every ingest point.
 - **A no-op SSE ping must not churn state identity**: `keepIfSame`/`keepIfSameSet` keep the previous

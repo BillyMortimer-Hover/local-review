@@ -64,3 +64,29 @@ test("the header shows a commit's description below it, line breaks kept, and no
   rerender(<CommitHeader commit="b1sha" commits={withBody} onSelect={() => {}} />);
   expect(screen.queryByLabelText("Commit description")).toBeNull();
 });
+
+test("a click on the tagline folds the description away and back, and the choice is remembered", () => {
+  localStorage.clear();
+  const withBody = [
+    { sha: "b2sha", shortSha: "b2", subject: "described", relDate: "", body: "Why: because" },
+    { sha: "b1sha", shortSha: "b1", subject: "terse", relDate: "", body: "" },
+  ];
+  const { rerender, unmount } = render(<CommitHeader commit="b2sha" commits={withBody} onSelect={() => {}} />);
+  const toggle = screen.getByRole("button", { name: /described/ });
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(screen.getByText("described"));
+  expect(screen.queryByLabelText("Commit description")).toBeNull();
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+  // A commit with no description has nothing to fold, so its tagline isn't a button.
+  rerender(<CommitHeader commit="b1sha" commits={withBody} onSelect={() => {}} />);
+  expect(screen.queryByRole("button", { name: /terse/ })).toBeNull();
+
+  // Folded stays folded on the next mount; unfolding brings the text back.
+  unmount();
+  render(<CommitHeader commit="b2sha" commits={withBody} onSelect={() => {}} />);
+  expect(screen.queryByLabelText("Commit description")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /described/ }));
+  expect(screen.getByLabelText("Commit description").textContent).toBe("Why: because");
+  localStorage.clear();
+});

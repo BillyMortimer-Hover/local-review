@@ -3379,6 +3379,33 @@ kbd {
   min-width: 0;
   padding: 6px 12px;
 }
+/* Everything left of the buttons: the part that says which commit, and, when the commit has a
+   description, the button that folds it. Takes the row's slack so the buttons stay at the end. */
+.commit-header-tagline {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.commit-header-toggle {
+  margin: -4px 0 -4px -6px;
+  padding: 4px 6px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.commit-header-toggle:hover {
+  background: var(--bg-hover);
+}
+.commit-header-toggle .chevron {
+  flex: none;
+  color: var(--muted);
+}
 /* The commit's description, under the row it belongs to: wrapped but with its own line breaks kept,
    and its own scroller past a dozen lines, so a long message can't take the diff's place. */
 .commit-header-body {
