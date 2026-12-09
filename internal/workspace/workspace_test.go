@@ -123,38 +123,124 @@ func TestActivityDateGitlink(t *testing.T) {
 	}
 }
 
-// A root that is itself a repo serves that one repo: only its own name resolves, and it
-// resolves to the root. A repo nested under it is a submodule or a vendored tree, not a
-// sibling to pick between, so it must stay unaddressable.
-func TestSingleRepoRoot(t *testing.T) {
+// A root repository is served under the root's base name. The repos directly under the root
+// are served with the base name as a prefix, and a name without the prefix is rejected.
+func TestRepoRoot(t *testing.T) {
 	parent := t.TempDir()
 	when := time.Date(2024, 5, 6, 12, 0, 0, 0, time.Local)
 	mkRepo(t, parent, "proj", when)
 	root := filepath.Join(parent, "proj")
-	mkRepo(t, root, "vendored", when)
+	mkRepo(t, root, "cloned", when)
 	w := New(root)
 
+	if got, want := listNames(t, w), "proj,proj/cloned"; got != want {
+		t.Fatalf("List = %s, want %s", got, want)
+	}
+	for name, path := range map[string]string{"proj": root, "proj/cloned": filepath.Join(root, "cloned")} {
+		repo, err := w.Open(name)
+		if err != nil {
+			t.Fatalf("Open(%q) = %v, want a repo", name, err)
+		}
+		if repo.Path != path {
+			t.Errorf("Open(%q).Path = %q, want %q", name, repo.Path, path)
+		}
+	}
+	for _, bad := range []string{"", ".", "..", "../proj", "cloned", "proj/", "proj/..", "proj/../proj", "proj/cloned/.git", "proj/nope", "nope"} {
+		if _, err := w.Open(bad); err == nil {
+			t.Errorf("Open(%q) should be rejected", bad)
+		}
+	}
+}
+
+// The checked-out submodules named in .gitmodules are listed after the parent repo, at any
+// depth. A submodule is skipped if the submodule is not checked out or the path leaves the repo.
+func TestListSubmodules(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now()
+	mkRepo(t, root, "app", now)
+	mkRepo(t, root, "lib", now)
+	app := filepath.Join(root, "app")
+	mkRepo(t, app, "tools/debugger", now)
+	mkRepo(t, filepath.Join(app, "tools/debugger"), "deep", now)
+	mkRepo(t, app, "unlisted", now)
+	writeModules(t, app, "tools/debugger", "missing", "../lib", "/etc")
+	writeModules(t, filepath.Join(app, "tools/debugger"), "deep")
+	w := New(root)
+
+	if got, want := listNames(t, w), "app,app/tools/debugger,app/tools/debugger/deep,lib"; got != want {
+		t.Fatalf("List = %s, want %s", got, want)
+	}
+	repo, err := w.Open("app/tools/debugger/deep")
+	if err != nil {
+		t.Fatalf("Open = %v, want the nested submodule", err)
+	}
+	if want := filepath.Join(app, "tools", "debugger", "deep"); repo.Path != want {
+		t.Errorf("Path = %q, want %q", repo.Path, want)
+	}
+}
+
+// A submodule is neither listed nor opened if the path is a symlink resolving outside the root.
+func TestSubmoduleSymlinkEscape(t *testing.T) {
+	root := t.TempDir()
+	mkRepo(t, root, "app", time.Now())
+	app := filepath.Join(root, "app")
+	outside := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(outside, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(app, "escape")); err != nil {
+		t.Skipf("symlinks unsupported: %v", err)
+	}
+	writeModules(t, app, "escape")
+	w := New(root)
+
+	if got := listNames(t, w); got != "app" {
+		t.Errorf("List = %s, want app alone", got)
+	}
+	if _, err := w.Open("app/escape"); err == nil {
+		t.Error("Open should reject a submodule symlink resolving outside the root")
+	}
+}
+
+// A submodule is dated by the reflog in the git directory named by the gitlink file.
+func TestActivityDateSubmoduleReflog(t *testing.T) {
+	root := t.TempDir()
+	when := time.Date(2024, 3, 4, 12, 0, 0, 0, time.Local)
+	mkRepo(t, root, "modules/sub", when)
+	dir := filepath.Join(root, "sub")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: ../modules/sub/.git\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := activityDate(dir); got != "2024-03-04" {
+		t.Errorf("activityDate = %q, want 2024-03-04", got)
+	}
+}
+
+// listNames returns the listed repo names joined by commas.
+func listNames(t *testing.T, w *Workspace) string {
+	t.Helper()
 	repos, err := w.List()
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(repos) != 1 || repos[0].Name != "proj" {
-		t.Fatalf("List = %v, want one entry named proj", repos)
+	names := []string{}
+	for _, r := range repos {
+		names = append(names, r.Name)
 	}
-	if repos[0].LastActivity != "2024-05-06" {
-		t.Errorf("lastActivity = %q, want 2024-05-06", repos[0].LastActivity)
-	}
+	return strings.Join(names, ",")
+}
 
-	repo, err := w.Open("proj")
-	if err != nil {
-		t.Fatalf("Open(\"proj\") = %v, want the root repo", err)
+// writeModules writes a .gitmodules file in dir, declaring one submodule per path.
+func writeModules(t *testing.T, dir string, paths ...string) {
+	t.Helper()
+	var b strings.Builder
+	for _, p := range paths {
+		b.WriteString("[submodule \"" + p + "\"]\n\tpath = " + p + "\n\turl = https://example.com/" + p + ".git\n")
 	}
-	if repo.Path != root {
-		t.Errorf("Open(\"proj\").Path = %q, want %q", repo.Path, root)
-	}
-	for _, bad := range []string{"", ".", "..", "../proj", "vendored", "proj/vendored", "nope"} {
-		if _, err := w.Open(bad); err == nil {
-			t.Errorf("Open(%q) should be rejected", bad)
-		}
+	if err := os.WriteFile(filepath.Join(dir, ".gitmodules"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

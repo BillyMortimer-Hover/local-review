@@ -25,7 +25,7 @@ store/reviewed.go       ReviewedFile, FileReviewMark, reviewed_files queries
 store/side.go           Side ↔ the two boolean columns — the only place that mapping exists
 api/api.go              Server, repoParam / reviewRepo (the two ways a request names a repo), route table
 workspace/workspace.go  the root boundary: List (repo picker) and Open (root-confined, symlink/traversal-safe);
-                        a root that is itself a repo serves only that one
+                        nested repos and checked-out submodules are served under slash-separated names
 api/handlers_git.go     read-only: repos, branches, diff, files, commits, file, blob (+ mergeBaseFrom/resolveBase)
 api/handlers_reviews.go create/resume, read, reset, summary, reviewed marks, export
 api/handlers_comments.go comments + replies
@@ -62,19 +62,9 @@ api/handlers_editor.go  POST /api/open-in-editor
 
 ## Repos and refs
 
-- Root-scoped, multi-repo: git-reading calls and review creation take a `repo` param (one path
-  segment), resolved by `workspace.Open`, which resolves symlinks on **both** sides before comparing
-  so a symlink dropped in the root can't point at a repo outside it. It is the only way the server
-  turns a name into a `git.Repo`, and it returns the same `ErrInvalidName` for a traversal attempt
-  and a symlink escape, so a response never reports what exists outside the root.
-  Review/comment/export endpoints work off `review_id`.
-- **A root that is itself a repo serves that one repo** (`git.IsRepo` at `workspace.New`, no flag and
-  no walking up from a subdirectory): `List` returns its basename alone and `Open` accepts only that
-  name, which is a tighter guard than the multi-repo path, not a second one. The wire is unchanged —
-  `repo` is still sent and still resolved — so nothing above `workspace` knows which shape it is, and
-  the store keys on the absolute repo path, so a repo reviewed under either shape is the same review.
-  A repo nested under the root is a submodule or a vendored tree and stays unaddressable.
-  `TestSingleRepoRoot`.
+- The server is root-scoped and multi-repo. Git-reading calls and review creation take a `repo` param, a slash-separated path under the root, resolved by `workspace.Open`. `Open` resolves the symlinks on both sides before comparing, so a symlink dropped in the root cannot point at a repo outside the root. `Open` is the only way the server turns a name into a `git.Repo`. `Open` returns the same `ErrInvalidName` for a traversal attempt and a symlink escape, so a response never reports what exists outside the root. A review, comment, or export request names a `review_id` instead of a repo.
+- **A root repository is served under the root's base name.** `workspace.New` detects the root repository with `git.IsRepo`, with no flag and without walking up from a subdirectory. The repos directly under a root repository are served as `<base>/<dir>`, and `Open` rejects a name without the `<base>` prefix. Nothing above `workspace` knows whether the root is a folder or a repo. The store is keyed on the absolute repo path, so a repo reviewed under either shape is the same review. `TestRepoRoot`.
+- **Checked-out submodules are served under the parent repo's name**, as `<parent>/<submodule path>`, to at most `maxDepth` levels. The submodule paths are read from `.gitmodules` with one file read and no git process. A path leaving the repo, a submodule not checked out, and a symlink resolving outside the root are not listed. `Open` accepts any repository inside the root, even an unlisted one, because the root is the boundary. `validRel` rejects traversal and `.git` segments, and `confines` resolves the symlinks on both sides. `TestListSubmodules`, `TestSubmoduleSymlinkEscape`.
 - Repo picker order (`workspace.List`/`activityDate`): the mtime of `.git/logs/HEAD` (one stat,
   covers checkouts and pulls), falling back to `.git` itself, by calendar **date** then name — never
   by timestamp, or two repos you alternate between swap all day. `lastActivity` is `YYYY-MM-DD`.

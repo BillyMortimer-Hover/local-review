@@ -147,6 +147,8 @@ local-review -root /path/to/repo                # one repository
 local-review -root /path/to/folder-of-repos     # every repository in the folder
 ```
 
+The repo picker also lists the checked-out submodules of each repository, at any depth, under the parent repository as `parent/path/to/submodule`. The repositories cloned directly inside a root repository are listed too, so one running instance covers the whole tree.
+
 Opens `http://127.0.0.1:7777`. From there:
 
 1. **Pick a branch** — and a repo first, if the root holds several. The base defaults
