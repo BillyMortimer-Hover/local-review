@@ -440,3 +440,27 @@ func TestListBranchesOrderedByActivity(t *testing.T) {
 		}
 	}
 }
+
+// A submodule is usually on a detached HEAD. A detached HEAD is listed as the current entry
+// under the name HEAD, and git resolves the name to the checked-out commit.
+func TestListBranchesDetachedHead(t *testing.T) {
+	dir, r := initRepoOn(t, "main")
+	firstCommit(t, dir)
+	gitCmd(t, dir, "checkout", "-q", "--detach")
+	branches, err := r.ListBranches()
+	if err != nil {
+		t.Fatalf("ListBranches: %v", err)
+	}
+	current := ""
+	for _, b := range branches {
+		if b.IsCurrent {
+			current = b.Name
+		}
+	}
+	if current != "HEAD" {
+		t.Fatalf("current entry = %q, want HEAD", current)
+	}
+	if _, err := r.ResolveSHA(current); err != nil {
+		t.Errorf("ResolveSHA(%q) = %v, want the checked-out commit", current, err)
+	}
+}

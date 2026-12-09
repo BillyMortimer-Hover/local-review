@@ -35,6 +35,12 @@ func (r *Repo) ListBranches() ([]Branch, error) {
 			continue
 		}
 		name := f[0]
+		// A branch name cannot contain a space, so a name with one is git's placeholder for a
+		// detached HEAD, such as "(HEAD detached at 89aa8b2)". The placeholder resolves as
+		// no ref, so the entry is named HEAD, which resolves to the checked-out commit.
+		if strings.Contains(name, " ") {
+			name = "HEAD"
+		}
 		branches = append(branches, Branch{
 			Name:       name,
 			IsCurrent:  strings.TrimSpace(f[2]) == "*",
